@@ -1,11 +1,14 @@
 <resources>
     <string name="app_name">Al-Qur\'an</string>
     <string name="tagline">Dekat dengan Allah,\nsetiap saat</string>
+    <string name="splash_by_chandra">By Chandra</string>
     <string name="last_read">Terakhir dibaca</string>
     <string name="menu_baca_quran">Baca Al-Qur\'an</string>
     <string name="menu_tata_cara_sholat">Tata Cara Sholat</string>
     <string name="menu_tafsir">Tafsir</string>
+    <string name="menu_hadis_arbain">Hadits Arbain</string>
     <string name="menu_doa_harian">Doa Harian</string>
+    <string name="menu_dzikir_pagi_petang">Dzikir Pagi Petang</string>
     <string name="surah_favorit">Surah Favorit</string>
     <string name="lihat_semua">Lihat Semua</string>
     <string name="nav_beranda">Beranda</string>

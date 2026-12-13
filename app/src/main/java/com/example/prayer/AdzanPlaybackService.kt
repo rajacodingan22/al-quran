@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -18,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class AdzanPlaybackService : Service() {
     private var mediaPlayer: MediaPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
     private var triedFallback = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -66,17 +71,23 @@ class AdzanPlaybackService : Service() {
             return
         }
 
+        val attrs = AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .build()
+
+        requestPlaybackAudioFocus(attrs)
+
         try {
             mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .build()
-                )
+                setAudioAttributes(attrs)
                 setDataSource(streamUrl)
                 setOnPreparedListener { player ->
-                    runCatching { player.start() }
+                    runCatching {
+                        player.setVolume(1.0f, 1.0f)
+                        attachLoudnessBoost(player)
+                        player.start()
+                    }
                 }
                 setOnCompletionListener {
                     stopAdzanAndSelf()
@@ -99,18 +110,24 @@ class AdzanPlaybackService : Service() {
 
     private fun playOfflineChime() {
         releasePlayer()
+        val attrs = AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .build()
+
+        requestPlaybackAudioFocus(attrs)
+
         try {
             val uri = Uri.parse("android.resource://$packageName/${R.raw.adzan_reminder}")
             mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .build()
-                )
+                setAudioAttributes(attrs)
                 setDataSource(applicationContext, uri)
                 setOnPreparedListener { player ->
-                    runCatching { player.start() }
+                    runCatching {
+                        player.setVolume(1.0f, 1.0f)
+                        attachLoudnessBoost(player)
+                        player.start()
+                    }
                 }
                 setOnCompletionListener {
                     stopAdzanAndSelf()
@@ -126,6 +143,46 @@ class AdzanPlaybackService : Service() {
         }
     }
 
+    private fun attachLoudnessBoost(player: MediaPlayer) {
+        runCatching {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = LoudnessEnhancer(player.audioSessionId).apply {
+                setTargetGain(1200) // +12 dB boost so adzan sounds clear and audible
+                enabled = true
+            }
+        }
+    }
+
+    private fun requestPlaybackAudioFocus(attrs: AudioAttributes) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setWillPauseWhenDucked(false)
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        }
+    }
+
+    private fun abandonPlaybackAudioFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        }
+    }
+
     private fun stopAdzanAndSelf() {
         releasePlayer()
         _activePrayerName.value = null
@@ -134,6 +191,13 @@ class AdzanPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
+        runCatching {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        }
+        loudnessEnhancer = null
+        abandonPlaybackAudioFocus()
+
         val mp = mediaPlayer
         mediaPlayer = null
         if (mp != null) {

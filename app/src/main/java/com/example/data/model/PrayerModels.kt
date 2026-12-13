@@ -12,6 +12,16 @@ enum class PrayerName(val displayName: String, val arabicName: String, val reque
     ISYA("Isya", "العشاء", 106)
 }
 
+enum class PrayerReminderMode(
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    ADZAN("Adzan Penuh", "Adzan", "Putar suara adzan & tampilkan notifikasi"),
+    NOTIFICATION("Notifikasi & Getar", "Notif", "Tampilkan notifikasi pengingat tanpa suara adzan"),
+    OFF("Nonaktif", "Mati", "Tidak ada pengingat untuk waktu sholat ini")
+}
+
 data class IndonesianCity(
     val name: String,
     val province: String,
@@ -24,7 +34,8 @@ data class PrayerTimeItem(
     val prayer: PrayerName,
     val time24: String, // "HH:mm"
     val isReminderSupported: Boolean = true,
-    val isReminderEnabled: Boolean = true
+    val isReminderEnabled: Boolean = true,
+    val reminderMode: PrayerReminderMode = if (isReminderEnabled) PrayerReminderMode.ADZAN else PrayerReminderMode.OFF
 )
 
 data class PrayerSchedule(
@@ -32,7 +43,8 @@ data class PrayerSchedule(
     val dateDisplay: String,
     val hijriDateDisplay: String,
     val times: List<PrayerTimeItem>,
-    val isFromApi: Boolean = false
+    val isFromApi: Boolean = false,
+    val isAutoDetectedLocation: Boolean = false
 )
 
 data class AdzanVoiceOption(

@@ -132,7 +132,7 @@ fun SearchScreen(
                             query = it
                             onSearchAyahs(it)
                         },
-                        placeholder = { Text("Cari surah, arti ayat, doa, atau 2:183") },
+                        placeholder = { Text("Cari surah, arti ayat, dzikir, atau 2:183") },
                         leadingIcon = {
                             Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
@@ -297,7 +297,7 @@ fun SearchScreen(
                     item {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Doa Harian (${matchedDoas.size})",
+                            text = "Dzikir Pagi & Petang (${matchedDoas.size})",
                             fontFamily = PlayfairFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,

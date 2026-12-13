@@ -87,7 +87,34 @@ data class UserPreferences(
     val notifyMaghrib: Boolean = true,
     val notifyIsya: Boolean = true,
     val adzanSoundEnabled: Boolean = true,
-    val selectedAdzanId: String = "makkah"
+    val selectedAdzanId: String = "makkah",
+    val subuhMode: PrayerReminderMode = PrayerReminderMode.ADZAN,
+    val dzuhurMode: PrayerReminderMode = PrayerReminderMode.ADZAN,
+    val asharMode: PrayerReminderMode = PrayerReminderMode.ADZAN,
+    val maghribMode: PrayerReminderMode = PrayerReminderMode.ADZAN,
+    val isyaMode: PrayerReminderMode = PrayerReminderMode.ADZAN,
+    val useAutoLocation: Boolean = false,
+    val detectedLocationLabel: String = "",
+    val detectedLatitude: Double = 0.0,
+    val detectedLongitude: Double = 0.0,
+    val detectedUtcOffset: Int = 7
+) {
+    fun modeFor(prayer: PrayerName): PrayerReminderMode = when (prayer) {
+        PrayerName.SUBUH -> subuhMode
+        PrayerName.DZUHUR -> dzuhurMode
+        PrayerName.ASHAR -> asharMode
+        PrayerName.MAGHRIB -> maghribMode
+        PrayerName.ISYA -> isyaMode
+        PrayerName.TERBIT -> PrayerReminderMode.OFF
+    }
+}
+
+data class OfflineDownloadState(
+    val isDownloading: Boolean = false,
+    val downloadedCount: Int = 0,
+    val totalCount: Int = 114,
+    val currentSurahName: String = "",
+    val errorMessage: String? = null
 )
 
 data class AudioPlaybackState(

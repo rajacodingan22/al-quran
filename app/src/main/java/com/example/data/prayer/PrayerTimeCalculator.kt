@@ -76,6 +76,39 @@ object PrayerTimeCalculator {
             ?: indonesianCities.first()
     }
 
+    fun findNearestCity(latitude: Double, longitude: Double): IndonesianCity {
+        return indonesianCities.minByOrNull { city ->
+            val dLat = rad(city.latitude - latitude)
+            val dLon = rad(city.longitude - longitude)
+            val a = sin(dLat / 2) * sin(dLat / 2) +
+                cos(rad(latitude)) * cos(rad(city.latitude)) *
+                sin(dLon / 2) * sin(dLon / 2)
+            2 * atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+        } ?: indonesianCities.first()
+    }
+
+    fun resolveLocation(
+        prayerCityName: String,
+        useAutoLocation: Boolean,
+        detectedLabel: String,
+        detectedLat: Double,
+        detectedLon: Double,
+        detectedUtcOffset: Int
+    ): IndonesianCity {
+        val baseCity = findCity(prayerCityName)
+        if (!useAutoLocation || (detectedLat == 0.0 && detectedLon == 0.0)) {
+            return baseCity
+        }
+        val nearest = findNearestCity(detectedLat, detectedLon)
+        return IndonesianCity(
+            name = detectedLabel.ifBlank { nearest.name },
+            province = nearest.province,
+            latitude = detectedLat,
+            longitude = detectedLon,
+            utcOffsetHours = detectedUtcOffset.coerceIn(7, 9)
+        )
+    }
+
     /**
      * Offline astronomical calculation following Kemenag RI parameters:
      * Fajr = 20 deg, Isha = 18 deg, Asr = Shafi'i (shadow = 1), ihtiyati = +2 min.

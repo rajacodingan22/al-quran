@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +28,9 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,8 +60,6 @@ import com.example.R
 import com.example.data.model.UserPreferences
 import com.example.data.seed.QuranCatalogData
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.ForestGreen
-import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.PlayfairFontFamily
 
 @Composable
@@ -76,6 +77,7 @@ fun ProfilSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
+    val hairlineBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
     if (showNameDialog) {
         var draftName by remember(preferences.userName) { mutableStateOf(preferences.userName) }
@@ -123,41 +125,44 @@ fun ProfilSettingsScreen(
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp
+                shadowElevation = 0.dp
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = if (showBackButton) 8.dp else 20.dp, vertical = 12.dp)
-                ) {
-                    if (showBackButton) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("settings_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = MaterialTheme.colorScheme.primary
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = if (showBackButton) 8.dp else 20.dp, vertical = 14.dp)
+                    ) {
+                        if (showBackButton) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("settings_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Kembali",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = if (showBackButton) "Pengaturan" else "Profil & Pengaturan",
+                                fontFamily = PlayfairFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Sesuaikan tampilan bacaan dan target tilawah",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    Column {
-                        Text(
-                            text = if (showBackButton) "Pengaturan" else "Profil & Pengaturan",
-                            fontFamily = PlayfairFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Sesuaikan tampilan bacaan dan target tilawah",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 }
             }
 
@@ -169,9 +174,10 @@ fun ProfilSettingsScreen(
                 // Profile Card
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 1.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -182,13 +188,13 @@ fun ProfilSettingsScreen(
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(CircleShape)
-                                    .background(MintSageContainer),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
                                     contentDescription = null,
-                                    tint = ForestGreen,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(30.dp)
                                 )
                             }
@@ -221,12 +227,13 @@ fun ProfilSettingsScreen(
                     }
                 }
 
-                // Arabic Font Size Preview & Slider
+                // Arabic Font Size Preview & Slider + Presets
                 item {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 1.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -247,7 +254,7 @@ fun ProfilSettingsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "إِنَّ مَعَ الْعُسْرِ يُسْرًا",
                                 fontFamily = AmiriFontFamily,
@@ -256,11 +263,28 @@ fun ProfilSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.background)
-                                    .padding(vertical = 12.dp)
+                                    .padding(vertical = 14.dp)
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                listOf(22f to "Kecil", 26f to "Sedang", 30f to "Besar", 34f to "Jumbo").forEach { (sz, lbl) ->
+                                    val selected = kotlin.math.abs(preferences.arabicFontSize - sz) < 1.5f
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onUpdateArabicFontSize(sz) },
+                                        label = { Text(lbl, fontSize = 11.5.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    )
+                                }
+                            }
                             Slider(
                                 value = preferences.arabicFontSize,
                                 onValueChange = onUpdateArabicFontSize,
@@ -279,7 +303,8 @@ fun ProfilSettingsScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 1.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -347,7 +372,8 @@ fun ProfilSettingsScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 1.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -364,7 +390,7 @@ fun ProfilSettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { onUpdateSelectedQari(qari.id) }
                                         .padding(vertical = 8.dp, horizontal = 4.dp)
                                 ) {
@@ -390,6 +416,7 @@ fun ProfilSettingsScreen(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 1.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -444,7 +471,7 @@ private fun SettingSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary
             )
         )

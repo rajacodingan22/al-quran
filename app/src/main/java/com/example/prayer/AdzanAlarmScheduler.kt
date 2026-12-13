@@ -24,16 +24,17 @@ object AdzanAlarmScheduler {
         schedule.times.forEach { item ->
             if (!item.isReminderSupported) return@forEach
 
+            val adzanForThisPrayer = item.reminderMode == com.example.data.model.PrayerReminderMode.ADZAN
             val pendingIntent = buildPendingIntent(
                 context = context,
                 prayer = item.prayer,
                 prayerTime = item.time24,
                 cityName = schedule.city.name,
-                adzanEnabled = preferences.adzanSoundEnabled,
+                adzanEnabled = adzanForThisPrayer,
                 adzanUrl = adzanVoice.streamUrl
             )
 
-            if (!item.isReminderEnabled) {
+            if (item.reminderMode == com.example.data.model.PrayerReminderMode.OFF || !item.isReminderEnabled) {
                 alarmManager.cancel(pendingIntent)
                 return@forEach
             }

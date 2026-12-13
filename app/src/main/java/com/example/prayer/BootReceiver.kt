@@ -23,18 +23,25 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val prefs = UserPreferencesRepository(context).userPreferences.first()
-                val city = PrayerTimeCalculator.findCity(prefs.prayerCityName)
+                val city = PrayerTimeCalculator.resolveLocation(
+                    prayerCityName = prefs.prayerCityName,
+                    useAutoLocation = prefs.useAutoLocation,
+                    detectedLabel = prefs.detectedLocationLabel,
+                    detectedLat = prefs.detectedLatitude,
+                    detectedLon = prefs.detectedLongitude,
+                    detectedUtcOffset = prefs.detectedUtcOffset
+                )
                 val now = Calendar.getInstance()
                 val computed = PrayerTimeCalculator.calculateDailyTimes(city, now)
                 val dateFmt = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID"))
 
                 val items = listOf(
-                    PrayerTimeItem(PrayerName.SUBUH, computed[PrayerName.SUBUH].orEmpty(), true, prefs.notifySubuh),
+                    PrayerTimeItem(PrayerName.SUBUH, computed[PrayerName.SUBUH].orEmpty(), true, prefs.notifySubuh, prefs.subuhMode),
                     PrayerTimeItem(PrayerName.TERBIT, computed[PrayerName.TERBIT].orEmpty(), false, false),
-                    PrayerTimeItem(PrayerName.DZUHUR, computed[PrayerName.DZUHUR].orEmpty(), true, prefs.notifyDzuhur),
-                    PrayerTimeItem(PrayerName.ASHAR, computed[PrayerName.ASHAR].orEmpty(), true, prefs.notifyAshar),
-                    PrayerTimeItem(PrayerName.MAGHRIB, computed[PrayerName.MAGHRIB].orEmpty(), true, prefs.notifyMaghrib),
-                    PrayerTimeItem(PrayerName.ISYA, computed[PrayerName.ISYA].orEmpty(), true, prefs.notifyIsya)
+                    PrayerTimeItem(PrayerName.DZUHUR, computed[PrayerName.DZUHUR].orEmpty(), true, prefs.notifyDzuhur, prefs.dzuhurMode),
+                    PrayerTimeItem(PrayerName.ASHAR, computed[PrayerName.ASHAR].orEmpty(), true, prefs.notifyAshar, prefs.asharMode),
+                    PrayerTimeItem(PrayerName.MAGHRIB, computed[PrayerName.MAGHRIB].orEmpty(), true, prefs.notifyMaghrib, prefs.maghribMode),
+                    PrayerTimeItem(PrayerName.ISYA, computed[PrayerName.ISYA].orEmpty(), true, prefs.notifyIsya, prefs.isyaMode)
                 )
 
                 val schedule = PrayerSchedule(
@@ -42,7 +49,8 @@ class BootReceiver : BroadcastReceiver() {
                     dateDisplay = dateFmt.format(now.time),
                     hijriDateDisplay = "",
                     times = items,
-                    isFromApi = false
+                    isFromApi = false,
+                    isAutoDetectedLocation = prefs.useAutoLocation
                 )
                 AdzanAlarmScheduler.scheduleDailyPrayers(context, schedule, prefs)
             } finally {

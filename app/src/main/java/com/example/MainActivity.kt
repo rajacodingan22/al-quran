@@ -7,8 +7,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +23,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +34,7 @@ import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,9 +43,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +67,8 @@ import com.example.ui.components.AlQuranBottomBar
 import com.example.ui.components.AudioMiniPlayerBar
 import com.example.ui.components.MainTab
 import com.example.ui.screens.BookmarkTabScreen
-import com.example.ui.screens.DoaHarianScreen
+import com.example.ui.screens.DzikirPagiPetangScreen
+import com.example.ui.screens.HadisArbainScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JadwalSholatScreen
 import com.example.ui.screens.ProfilSettingsScreen
@@ -65,6 +81,9 @@ import com.example.ui.screens.TataCaraSholatScreen
 import com.example.ui.theme.AlQuranTheme
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.MintSageContainer
+import com.example.ui.theme.PlayfairFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
+import kotlinx.coroutines.delay
 
 object Routes {
     const val BERANDA = "beranda"
@@ -73,6 +92,7 @@ object Routes {
     const val PROFIL = "profil"
     const val SEARCH = "search"
     const val DOA = "doa"
+    const val HADIS_ARBAIN = "hadis_arbain"
     const val TATA_CARA_SHOLAT = "tata_cara_sholat"
     const val JADWAL_SHOLAT = "jadwal_sholat"
     const val SURAH_LIST = "surah_list/{mode}"
@@ -111,8 +131,18 @@ class MainActivity : ComponentActivity() {
 
             val openJadwal = intent?.getStringExtra("open_route") == Routes.JADWAL_SHOLAT
 
+            var showSplash by rememberSaveable { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(1_500L)
+                showSplash = false
+            }
+
             AlQuranTheme(darkTheme = prefs.darkMode) {
-                AlQuranAppRoot(viewModel = viewModel, openJadwalOnStart = openJadwal)
+                if (showSplash) {
+                    SplashScreenContent()
+                } else {
+                    AlQuranAppRoot(viewModel = viewModel, openJadwalOnStart = openJadwal)
+                }
             }
         }
     }
@@ -145,6 +175,9 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
     val prayerSchedule by viewModel.prayerSchedule.collectAsStateWithLifecycle()
     val nextPrayer by viewModel.nextPrayerInfo.collectAsStateWithLifecycle()
     val activeAdzanPrayer by viewModel.activeAdzanPrayer.collectAsStateWithLifecycle()
+    val cachedSurahNumbers by viewModel.cachedSurahNumbers.collectAsStateWithLifecycle()
+    val offlineDownloadState by viewModel.offlineDownloadState.collectAsStateWithLifecycle()
+    val isDetectingLocation by viewModel.isDetectingLocation.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -267,9 +300,40 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            val mainTabRoutes = remember {
+                setOf(Routes.BERANDA, Routes.BOOKMARK, Routes.STATISTIK, Routes.PROFIL)
+            }
             NavHost(
                 navController = navController,
-                startDestination = Routes.BERANDA
+                startDestination = Routes.BERANDA,
+                enterTransition = {
+                    val target = targetState.destination.route
+                    val initial = initialState.destination.route
+                    if (target in mainTabRoutes && initial in mainTabRoutes) {
+                        fadeIn(animationSpec = tween(180))
+                    } else {
+                        fadeIn(animationSpec = tween(220)) +
+                            slideInHorizontally(animationSpec = tween(220)) { it / 14 }
+                    }
+                },
+                exitTransition = {
+                    val target = targetState.destination.route
+                    val initial = initialState.destination.route
+                    if (target in mainTabRoutes && initial in mainTabRoutes) {
+                        fadeOut(animationSpec = tween(160))
+                    } else {
+                        fadeOut(animationSpec = tween(180)) +
+                            slideOutHorizontally(animationSpec = tween(180)) { -it / 24 }
+                    }
+                },
+                popEnterTransition = {
+                    fadeIn(animationSpec = tween(200)) +
+                        slideInHorizontally(animationSpec = tween(200)) { -it / 24 }
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(180)) +
+                        slideOutHorizontally(animationSpec = tween(180)) { it / 14 }
+                }
             ) {
                 composable(Routes.BERANDA) {
                     HomeScreen(
@@ -305,10 +369,10 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                         onTataCaraSholatClick = {
                             navController.navigate(Routes.TATA_CARA_SHOLAT)
                         },
-                        onTafsirClick = {
-                            navController.navigate(Routes.surahList(SurahListMode.TAFSIR))
+                        onHadisArbainClick = {
+                            navController.navigate(Routes.HADIS_ARBAIN)
                         },
-                        onDoaHarianClick = {
+                        onDzikirPagiPetangClick = {
                             navController.navigate(Routes.DOA)
                         },
                         onQuoteCardClick = {
@@ -388,9 +452,14 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                     )
                 }
 
+                composable(Routes.HADIS_ARBAIN) {
+                    HadisArbainScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
                 composable(Routes.DOA) {
-                    DoaHarianScreen(
-                        doas = viewModel.doas,
+                    DzikirPagiPetangScreen(
                         onBack = { navController.popBackStack() },
                         onDzikirTargetReached = { viewModel.logDzikirCheckIn() }
                     )
@@ -410,7 +479,12 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                         onToggleAdzanSound = { viewModel.updateAdzanSoundEnabled(it) },
                         onSelectAdzanVoice = { viewModel.updateSelectedAdzan(it) },
                         onTestAdzan = { viewModel.testAdzanReminder() },
-                        onStopAdzan = { viewModel.stopAdzan() }
+                        onStopAdzan = { viewModel.stopAdzan() },
+                        isDetectingLocation = isDetectingLocation,
+                        onDetectLocation = { viewModel.detectLocationAutomatically() },
+                        onSelectPrayerMode = { prayer, mode ->
+                            viewModel.updatePrayerReminderMode(prayer, mode)
+                        }
                     )
                 }
 
@@ -435,7 +509,11 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                             )
                         },
                         onToggleFavorite = { viewModel.toggleFavorite(it) },
-                        onPlaySurah = { viewModel.playSurahAudio(it) }
+                        onPlaySurah = { viewModel.playSurahAudio(it) },
+                        cachedSurahNumbers = cachedSurahNumbers,
+                        offlineDownloadState = offlineDownloadState,
+                        onStartOfflineDownload = { viewModel.startOfflineDownload() },
+                        onCancelOfflineDownload = { viewModel.cancelOfflineDownload() }
                     )
                 }
 
@@ -450,6 +528,8 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                     val surahNumber = entry.arguments?.getInt("surahNumber") ?: 1
                     val targetAyah = entry.arguments?.getInt("targetAyah") ?: 1
                     val showTafsir = entry.arguments?.getBoolean("showTafsir") ?: false
+                    val prevSurah = surahs.find { it.number == surahNumber - 1 }
+                    val nextSurah = surahs.find { it.number == surahNumber + 1 }
 
                     LaunchedEffect(surahNumber) {
                         viewModel.loadSurah(surahNumber)
@@ -465,16 +545,77 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                         audioState = audioState,
                         autoNextAyah = autoNextAyah,
                         onToggleAutoNextAyah = { viewModel.toggleAutoNextAyah() },
+                        onUpdateArabicFontSize = { viewModel.updateArabicFontSize(it) },
+                        onUpdateShowLatin = { viewModel.updateShowLatin(it) },
+                        onUpdateShowTranslation = { viewModel.updateShowTranslation(it) },
                         onBack = { navController.popBackStack() },
                         onRetry = { viewModel.loadSurah(surahNumber) },
                         onToggleFavorite = { viewModel.toggleFavorite(it) },
                         onPlaySurah = { viewModel.playSurahAudio(it) },
                         onPlayAyah = { surah, ayah -> viewModel.playAyahAudio(surah, ayah) },
                         onToggleBookmark = { surah, ayah -> viewModel.toggleBookmark(surah, ayah) },
-                        onMarkLastRead = { surah, ayahNum -> viewModel.markAyahAsLastRead(surah, ayahNum) }
+                        onMarkLastRead = { surah, ayahNum -> viewModel.markAyahAsLastRead(surah, ayahNum) },
+                        prevSurah = prevSurah,
+                        nextSurah = nextSurah,
+                        onNavigateSurah = { newSurahNum ->
+                            navController.navigate(
+                                Routes.reader(
+                                    surahNumber = newSurahNum,
+                                    targetAyah = 1,
+                                    showTafsir = showTafsir
+                                )
+                            ) {
+                                popUpTo(Routes.READER) { inclusive = true }
+                            }
+                        }
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SplashScreenContent() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(24.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_mosque_logo),
+                contentDescription = stringResource(R.string.cd_mosque_logo),
+                modifier = Modifier.size(120.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.splash_by_chandra),
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                fontFamily = PlayfairFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.tagline),
+                fontFamily = PlusJakartaFontFamily,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

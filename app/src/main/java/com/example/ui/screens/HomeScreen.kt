@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -65,12 +67,11 @@ import com.example.ui.components.PrayingHandsIcon
 import com.example.ui.components.QuillIcon
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.ForestGreenDark
+import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
-import com.example.ui.theme.SoftSageTint
-import com.example.ui.theme.TextPrimaryInk
-import com.example.ui.theme.TextSecondaryMuted
 
 @Composable
 fun HomeScreen(
@@ -88,8 +89,8 @@ fun HomeScreen(
     onLastReadClick: () -> Unit,
     onBacaQuranClick: () -> Unit,
     onTataCaraSholatClick: () -> Unit,
-    onTafsirClick: () -> Unit,
-    onDoaHarianClick: () -> Unit,
+    onHadisArbainClick: () -> Unit,
+    onDzikirPagiPetangClick: () -> Unit,
     onQuoteCardClick: () -> Unit,
     onLihatSemuaClick: () -> Unit,
     onSurahClick: (Surah) -> Unit,
@@ -99,8 +100,11 @@ fun HomeScreen(
     val bg = MaterialTheme.colorScheme.background
     val cardColor = MaterialTheme.colorScheme.surface
     val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val hairlineBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+    val isDark = preferences.darkMode
 
     Box(
         modifier = modifier
@@ -112,16 +116,15 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 600.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            // Hero + Overlapping Jadwal Sholat 5 Waktu + Terakhir dibaca slightly below
+            // Hero + Overlapping Jadwal Sholat 5 Waktu + Terakhir dibaca
             item {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    // Full-bleed Hero Sunrise Mosque Landscape
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(274.dp)
+                            .height(276.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_hero_mosque),
@@ -134,20 +137,20 @@ fun HomeScreen(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        0.0f to Color(0x66F5F3EE),
-                                        0.38f to Color.Transparent,
+                                        0.0f to if (isDark) Color(0xCC101813) else Color(0x88F5F3EE),
+                                        0.42f to if (isDark) Color(0x4D101813) else Color.Transparent,
                                         0.76f to Color.Transparent,
                                         1.0f to bg
                                     )
                                 )
                         )
 
-                        // Header Logo, Title, Subtitle, Search button
+                        // Header Logo, Title, Subtitle, Streak pill & Search button
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(start = 20.dp, end = 18.dp, top = 12.dp),
+                                .padding(start = 20.dp, end = 16.dp, top = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top
                         ) {
@@ -156,25 +159,25 @@ fun HomeScreen(
                                     Image(
                                         painter = painterResource(id = R.drawable.img_mosque_logo),
                                         contentDescription = stringResource(R.string.cd_mosque_logo),
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(34.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = stringResource(R.string.app_name),
                                         fontFamily = PlayfairFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 31.sp,
-                                        color = ForestGreen
+                                        fontSize = 30.sp,
+                                        color = if (isDark) Color.White else ForestGreen
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = stringResource(R.string.tagline),
                                     fontFamily = PlusJakartaFontFamily,
-                                    fontWeight = FontWeight.Normal,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    color = Color(0xFF334036)
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp,
+                                    color = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF2D3A31)
                                 )
                             }
 
@@ -184,10 +187,12 @@ fun HomeScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    shadowElevation = 4.dp,
+                                    color = cardColor.copy(alpha = 0.92f),
+                                    shadowElevation = 3.dp,
+                                    border = hairlineBorder,
                                     modifier = Modifier
-                                        .height(48.dp)
+                                        .height(44.dp)
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(24.dp))
                                         .clickable(onClick = onStreakClick)
                                         .testTag("home_streak_pill")
@@ -199,7 +204,7 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.LocalFireDepartment,
                                             contentDescription = "Day Streak",
-                                            tint = ForestGreen,
+                                            tint = if (streak.currentStreakDays > 0) GoldAccent else primaryColor,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -207,15 +212,16 @@ fun HomeScreen(
                                             text = "${streak.currentStreakDays}h",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = ForestGreen
+                                            color = onSurfaceColor
                                         )
                                     }
                                 }
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    shadowElevation = 4.dp,
+                                    color = cardColor.copy(alpha = 0.92f),
+                                    shadowElevation = 3.dp,
+                                    border = hairlineBorder,
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
@@ -226,8 +232,8 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Search,
                                             contentDescription = stringResource(R.string.cd_search),
-                                            tint = ForestGreen,
-                                            modifier = Modifier.size(23.dp)
+                                            tint = primaryColor,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }
@@ -235,29 +241,28 @@ fun HomeScreen(
                         }
                     }
 
-                    // Stacked Cards starting overlapping the hero:
-                    // 1. Jadwal Sholat 5 Waktu (on top)
-                    // 2. Terakhir dibaca (moved slightly below)
+                    // Overlapping Cards: 1. Jadwal Sholat 5 Waktu, 2. Terakhir dibaca
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 216.dp),
+                            .padding(start = 16.dp, end = 16.dp, top = 214.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 1. Jadwal Sholat 5 Waktu Card
                         FivePrayerTimesCard(
                             prayerSchedule = prayerSchedule,
                             nextPrayer = nextPrayer,
                             activeAdzanPrayer = activeAdzanPrayer,
+                            border = hairlineBorder,
                             onCardClick = onJadwalSholatClick,
                             onStopAdzan = onStopAdzan
                         )
 
-                        // 2. Terakhir dibaca Card (placed below Jadwal Sholat 5 Waktu)
+                        // Terakhir dibaca Card
                         Surface(
                             shape = RoundedCornerShape(22.dp),
                             color = cardColor,
-                            shadowElevation = 5.dp,
+                            shadowElevation = 3.dp,
+                            border = hairlineBorder,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(22.dp))
@@ -272,16 +277,16 @@ fun HomeScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(54.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MintSageContainer),
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(primaryContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.MenuBook,
                                         contentDescription = null,
-                                        tint = ForestGreen,
-                                        modifier = Modifier.size(28.dp)
+                                        tint = primaryColor,
+                                        modifier = Modifier.size(26.dp)
                                     )
                                 }
 
@@ -292,7 +297,8 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.last_read),
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
                                         color = mutedColor
                                     )
                                     Text(
@@ -304,18 +310,30 @@ fun HomeScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(
-                                        text = "Ayat ${preferences.lastReadAyah}  •  Juz ${preferences.lastReadJuz}",
-                                        fontSize = 13.sp,
-                                        color = mutedColor
-                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = primaryContainer.copy(alpha = 0.7f)
+                                    ) {
+                                        Text(
+                                            text = "Ayat ${preferences.lastReadAyah} • Juz ${preferences.lastReadJuz}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = primaryColor,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
 
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(primaryColor)
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(ForestGreen, ForestGreenDark)
+                                            )
+                                        )
                                         .clickable(onClick = onLastReadClick)
                                         .testTag("last_read_play_button"),
                                     contentAlignment = Alignment.Center
@@ -324,7 +342,7 @@ fun HomeScreen(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = stringResource(R.string.cd_play_last_read),
                                         tint = Color.White,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(25.dp)
                                     )
                                 }
                             }
@@ -333,7 +351,7 @@ fun HomeScreen(
                 }
             }
 
-            // 2x2 Feature Grid (Baca Al-Qur'an, Tata Cara Sholat, Tafsir, Doa Harian)
+            // 2x2 Feature Grid with refined icon badges & subtle micro-captions
             item {
                 Spacer(modifier = Modifier.height(14.dp))
                 Column(
@@ -348,7 +366,9 @@ fun HomeScreen(
                     ) {
                         HomeMenuCard(
                             label = stringResource(R.string.menu_baca_quran),
+                            subtitle = "114 Surah & Juz",
                             testTag = "menu_baca_quran",
+                            border = hairlineBorder,
                             onClick = onBacaQuranClick,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -356,12 +376,14 @@ fun HomeScreen(
                                 imageVector = Icons.Rounded.MenuBook,
                                 contentDescription = null,
                                 tint = primaryColor,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         HomeMenuCard(
                             label = stringResource(R.string.menu_tata_cara_sholat),
+                            subtitle = "Sholat & Wudhu",
                             testTag = "menu_tata_cara_sholat",
+                            border = hairlineBorder,
                             onClick = onTataCaraSholatClick,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -369,7 +391,7 @@ fun HomeScreen(
                                 imageVector = Icons.Rounded.AccessibilityNew,
                                 contentDescription = null,
                                 tint = primaryColor,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -379,25 +401,31 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         HomeMenuCard(
-                            label = stringResource(R.string.menu_tafsir),
-                            testTag = "menu_tafsir",
-                            onClick = onTafsirClick,
+                            label = stringResource(R.string.menu_hadis_arbain),
+                            subtitle = "42 Hadits Nawawi",
+                            testTag = "menu_hadis_arbain",
+                            border = hairlineBorder,
+                            onClick = onHadisArbainClick,
                             modifier = Modifier.weight(1f)
                         ) {
-                            QuillIcon(
+                            Icon(
+                                imageVector = Icons.Rounded.AutoStories,
+                                contentDescription = null,
                                 tint = primaryColor,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         HomeMenuCard(
-                            label = stringResource(R.string.menu_doa_harian),
-                            testTag = "menu_doa_harian",
-                            onClick = onDoaHarianClick,
+                            label = stringResource(R.string.menu_dzikir_pagi_petang),
+                            subtitle = "Pagi, Petang & Tasbih",
+                            testTag = "menu_dzikir_pagi_petang",
+                            border = hairlineBorder,
+                            onClick = onDzikirPagiPetangClick,
                             modifier = Modifier.weight(1f)
                         ) {
                             PrayingHandsIcon(
                                 tint = primaryColor,
-                                modifier = Modifier.size(27.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -408,6 +436,8 @@ fun HomeScreen(
             item {
                 Spacer(modifier = Modifier.height(14.dp))
                 DailyQuoteCard(
+                    isDark = isDark,
+                    border = hairlineBorder,
                     onClick = onQuoteCardClick,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -434,15 +464,15 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onLihatSemuaClick)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("lihat_semua_button")
                     ) {
                         Text(
                             text = stringResource(R.string.lihat_semua),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = primaryColor
                         )
                         Icon(
@@ -460,8 +490,9 @@ fun HomeScreen(
             if (favoriteSurahs.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = cardColor,
+                        border = hairlineBorder,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -483,6 +514,7 @@ fun HomeScreen(
                     FavoriteSurahRowCard(
                         surah = surah,
                         isPlaying = isThisPlaying,
+                        border = hairlineBorder,
                         onRowClick = { onSurahClick(surah) },
                         onPlayClick = { onPlaySurahClick(surah) },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
@@ -498,17 +530,24 @@ private fun FivePrayerTimesCard(
     prayerSchedule: PrayerSchedule,
     nextPrayer: NextPrayerInfo?,
     activeAdzanPrayer: String?,
+    border: BorderStroke,
     onCardClick: () -> Unit,
     onStopAdzan: () -> Unit
 ) {
     val fivePrayers = remember(prayerSchedule) {
         prayerSchedule.times.filter { it.prayer != PrayerName.TERBIT }
     }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 6.dp,
+        shadowElevation = 4.dp,
+        border = border,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
@@ -534,13 +573,13 @@ private fun FivePrayerTimesCard(
                             "Jadwal Sholat 5 Waktu"
                         },
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 13.5.sp,
+                        color = primaryColor
                     )
                     Text(
                         text = "${prayerSchedule.city.name} • ${prayerSchedule.dateDisplay}",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = mutedColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -548,9 +587,9 @@ private fun FivePrayerTimesCard(
 
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (activeAdzanPrayer != null) ForestGreen else MintSageContainer)
+                        .background(if (activeAdzanPrayer != null) ForestGreen else primaryContainer)
                         .clickable {
                             if (activeAdzanPrayer != null) onStopAdzan() else onCardClick()
                         },
@@ -558,8 +597,8 @@ private fun FivePrayerTimesCard(
                 ) {
                     Icon(
                         imageVector = if (activeAdzanPrayer != null) Icons.Rounded.StopCircle else Icons.Rounded.NotificationsActive,
-                        contentDescription = if (activeAdzanPrayer != null) "Hentikan Adzan" else "Atur Pengingat Adzan",
-                        tint = if (activeAdzanPrayer != null) Color.White else ForestGreen,
+                        contentDescription = if (activeAdzanPrayer != null) "Hentikan Adzan" else "Atur Pengingat Adzan & Kiblat",
+                        tint = if (activeAdzanPrayer != null) Color.White else primaryColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -577,15 +616,23 @@ private fun FivePrayerTimesCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isNext) ForestGreen else SoftSageTint.copy(alpha = 0.7f))
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                if (isNext) {
+                                    Brush.verticalGradient(listOf(ForestGreen, ForestGreenDark))
+                                } else {
+                                    Brush.verticalGradient(
+                                        listOf(surfaceVariant.copy(alpha = 0.65f), surfaceVariant.copy(alpha = 0.65f))
+                                    )
+                                }
+                            )
                             .padding(vertical = 8.dp, horizontal = 2.dp)
                     ) {
                         Text(
                             text = item.prayer.displayName,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isNext) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isNext) MintSageContainer else mutedColor,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -593,7 +640,7 @@ private fun FivePrayerTimesCard(
                             text = item.time24,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isNext) Color.White else TextPrimaryInk,
+                            color = if (isNext) Color.White else onSurface,
                             maxLines = 1
                         )
                     }
@@ -606,7 +653,9 @@ private fun FivePrayerTimesCard(
 @Composable
 private fun HomeMenuCard(
     label: String,
+    subtitle: String,
     testTag: String,
+    border: BorderStroke,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit
@@ -614,37 +663,56 @@ private fun HomeMenuCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.5.dp,
+        shadowElevation = 2.dp,
+        border = border,
         modifier = modifier
-            .height(86.dp)
+            .height(88.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            icon()
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                icon()
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun DailyQuoteCard(
+    isDark: Boolean,
+    border: BorderStroke,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -670,8 +738,9 @@ private fun DailyQuoteCard(
 
     Surface(
         shape = quoteShape,
-        color = Color(0xFFF3F1EA),
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
+        border = border,
         modifier = modifier
             .fillMaxWidth()
             .clip(quoteShape)
@@ -695,11 +764,19 @@ private fun DailyQuoteCard(
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xCCFDFBF6),
-                                Color(0x66F8F6EE),
-                                Color.Transparent
-                            )
+                            colors = if (isDark) {
+                                listOf(
+                                    Color(0xE01A251E),
+                                    Color(0xB81A251E),
+                                    Color(0x80101813)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xCCFDFBF6),
+                                    Color(0x66F8F6EE),
+                                    Color.Transparent
+                                )
+                            }
                         )
                     )
             )
@@ -715,7 +792,7 @@ private fun DailyQuoteCard(
                     text = "إِنَّ مَعَ الْعُسْرِ يُسْرًا",
                     fontFamily = AmiriFontFamily,
                     fontSize = 29.sp,
-                    color = TextPrimaryInk,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -724,7 +801,7 @@ private fun DailyQuoteCard(
                     fontFamily = PlusJakartaFontFamily,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
-                    color = Color(0xFF2B382F),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -736,19 +813,19 @@ private fun DailyQuoteCard(
                         modifier = Modifier
                             .width(22.dp)
                             .height(1.dp)
-                            .background(Color(0xFFAAB5AC))
+                            .background(MaterialTheme.colorScheme.outline)
                     )
                     Text(
                         text = "   QS. Al-Insyirah : 6   ",
                         fontSize = 12.sp,
-                        color = TextSecondaryMuted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                     Box(
                         modifier = Modifier
                             .width(22.dp)
                             .height(1.dp)
-                            .background(Color(0xFFAAB5AC))
+                            .background(MaterialTheme.colorScheme.outline)
                     )
                 }
             }
@@ -760,17 +837,22 @@ private fun DailyQuoteCard(
 private fun FavoriteSurahRowCard(
     surah: Surah,
     isPlaying: Boolean,
+    border: BorderStroke,
     onRowClick: () -> Unit,
     onPlayClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isPlaying) primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
+        border = if (isPlaying) BorderStroke(1.2.dp, primaryColor) else border,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onRowClick)
             .testTag("favorite_surah_${surah.number}")
     ) {
@@ -782,42 +864,50 @@ private fun FavoriteSurahRowCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(SoftSageTint),
+                    .background(primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = surah.number.toString(),
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ForestGreen
+                    fontWeight = FontWeight.Bold,
+                    color = primaryColor
                 )
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 12.dp)
             ) {
                 Text(
                     text = surah.latinName,
-                    fontSize = 16.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${surah.totalAyahs} Ayat",
+                    text = "${surah.totalAyahs} Ayat • ${surah.revelationPlace}",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
+            Text(
+                text = surah.arabicName,
+                fontFamily = AmiriFontFamily,
+                fontSize = 20.sp,
+                color = primaryColor,
+                modifier = Modifier.padding(end = 10.dp)
+            )
+
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(primaryColor)
                     .clickable(onClick = onPlayClick)
                     .testTag("play_surah_${surah.number}"),
                 contentAlignment = Alignment.Center
@@ -825,7 +915,7 @@ private fun FavoriteSurahRowCard(
                 Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.cd_play_surah),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(22.dp)
                 )
             }

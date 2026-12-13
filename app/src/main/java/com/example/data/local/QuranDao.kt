@@ -29,6 +29,12 @@ interface QuranDao {
     @Query("UPDATE surahs SET isFavorite = :isFavorite WHERE number = :surahNumber")
     suspend fun updateFavorite(surahNumber: Int, isFavorite: Boolean)
 
+    @Query("SELECT DISTINCT surahNumber FROM ayahs")
+    fun observeCachedSurahNumbers(): Flow<List<Int>>
+
+    @Query("SELECT DISTINCT surahNumber FROM ayahs")
+    suspend fun getCachedSurahNumbers(): List<Int>
+
     @Query("SELECT * FROM ayahs WHERE surahNumber = :surahNumber ORDER BY ayahNumber ASC")
     fun observeAyahsBySurah(surahNumber: Int): Flow<List<AyahEntity>>
 

@@ -10,7 +10,9 @@ import com.example.data.model.AudioPlaybackState
 import com.example.data.model.Ayah
 import com.example.data.model.BookmarkItem
 import com.example.data.model.DoaItem
+import com.example.data.model.OfflineDownloadState
 import com.example.data.model.PrayerName
+import com.example.data.model.PrayerReminderMode
 import com.example.data.model.PrayerSchedule
 import com.example.data.model.PrayerTimeItem
 import com.example.data.model.ReadingStat
@@ -26,7 +28,9 @@ import com.example.data.seed.QuranCatalogData
 import com.example.prayer.AdzanAlarmScheduler
 import com.example.prayer.AdzanNotificationHelper
 import com.example.prayer.AdzanPlaybackService
+import com.example.prayer.LocationDetector
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -92,6 +96,16 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
     private val _readerState = MutableStateFlow<ReaderUiState>(ReaderUiState.Loading)
     val readerState: StateFlow<ReaderUiState> = _readerState.asStateFlow()
 
+    val cachedSurahNumbers: StateFlow<Set<Int>> = repository.cachedSurahNumbers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    private val _offlineDownloadState = MutableStateFlow(OfflineDownloadState())
+    val offlineDownloadState: StateFlow<OfflineDownloadState> = _offlineDownloadState.asStateFlow()
+    private var offlineDownloadJob: Job? = null
+
+    private val _isDetectingLocation = MutableStateFlow(false)
+    val isDetectingLocation: StateFlow<Boolean> = _isDetectingLocation.asStateFlow()
+
     private val _rawPrayerTimes = MutableStateFlow<Map<PrayerName, String>>(emptyMap())
     private val _hijriDate = MutableStateFlow("")
     private val _isPrayerFromApi = MutableStateFlow(false)
@@ -102,27 +116,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
         _isPrayerFromApi,
         preferences
     ) { rawMap, hijri, fromApi, prefs ->
-        val city = PrayerTimeCalculator.findCity(prefs.prayerCityName)
-        val now = Calendar.getInstance()
-        val effectiveMap = rawMap.ifEmpty { PrayerTimeCalculator.calculateDailyTimes(city, now) }
-        val dateDisplay = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID")).format(now.time)
-
-        val items = listOf(
-            PrayerTimeItem(PrayerName.SUBUH, effectiveMap[PrayerName.SUBUH].orEmpty(), true, prefs.notifySubuh),
-            PrayerTimeItem(PrayerName.TERBIT, effectiveMap[PrayerName.TERBIT].orEmpty(), false, false),
-            PrayerTimeItem(PrayerName.DZUHUR, effectiveMap[PrayerName.DZUHUR].orEmpty(), true, prefs.notifyDzuhur),
-            PrayerTimeItem(PrayerName.ASHAR, effectiveMap[PrayerName.ASHAR].orEmpty(), true, prefs.notifyAshar),
-            PrayerTimeItem(PrayerName.MAGHRIB, effectiveMap[PrayerName.MAGHRIB].orEmpty(), true, prefs.notifyMaghrib),
-            PrayerTimeItem(PrayerName.ISYA, effectiveMap[PrayerName.ISYA].orEmpty(), true, prefs.notifyIsya)
-        )
-
-        PrayerSchedule(
-            city = city,
-            dateDisplay = dateDisplay,
-            hijriDateDisplay = hijri,
-            times = items,
-            isFromApi = fromApi
-        )
+        buildScheduleFromMap(rawMap, hijri, fromApi, prefs)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -164,7 +158,14 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun buildOfflinePrayerSchedule(prefs: UserPreferences): PrayerSchedule {
-        val city = PrayerTimeCalculator.findCity(prefs.prayerCityName)
+        val city = PrayerTimeCalculator.resolveLocation(
+            prayerCityName = prefs.prayerCityName,
+            useAutoLocation = prefs.useAutoLocation,
+            detectedLabel = prefs.detectedLocationLabel,
+            detectedLat = prefs.detectedLatitude,
+            detectedLon = prefs.detectedLongitude,
+            detectedUtcOffset = prefs.detectedUtcOffset
+        )
         val now = Calendar.getInstance()
         val map = PrayerTimeCalculator.calculateDailyTimes(city, now)
         val dateDisplay = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID")).format(now.time)
@@ -173,19 +174,27 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
             dateDisplay = dateDisplay,
             hijriDateDisplay = "",
             times = listOf(
-                PrayerTimeItem(PrayerName.SUBUH, map[PrayerName.SUBUH].orEmpty(), true, prefs.notifySubuh),
+                PrayerTimeItem(PrayerName.SUBUH, map[PrayerName.SUBUH].orEmpty(), true, prefs.subuhMode != PrayerReminderMode.OFF, prefs.subuhMode),
                 PrayerTimeItem(PrayerName.TERBIT, map[PrayerName.TERBIT].orEmpty(), false, false),
-                PrayerTimeItem(PrayerName.DZUHUR, map[PrayerName.DZUHUR].orEmpty(), true, prefs.notifyDzuhur),
-                PrayerTimeItem(PrayerName.ASHAR, map[PrayerName.ASHAR].orEmpty(), true, prefs.notifyAshar),
-                PrayerTimeItem(PrayerName.MAGHRIB, map[PrayerName.MAGHRIB].orEmpty(), true, prefs.notifyMaghrib),
-                PrayerTimeItem(PrayerName.ISYA, map[PrayerName.ISYA].orEmpty(), true, prefs.notifyIsya)
+                PrayerTimeItem(PrayerName.DZUHUR, map[PrayerName.DZUHUR].orEmpty(), true, prefs.dzuhurMode != PrayerReminderMode.OFF, prefs.dzuhurMode),
+                PrayerTimeItem(PrayerName.ASHAR, map[PrayerName.ASHAR].orEmpty(), true, prefs.asharMode != PrayerReminderMode.OFF, prefs.asharMode),
+                PrayerTimeItem(PrayerName.MAGHRIB, map[PrayerName.MAGHRIB].orEmpty(), true, prefs.maghribMode != PrayerReminderMode.OFF, prefs.maghribMode),
+                PrayerTimeItem(PrayerName.ISYA, map[PrayerName.ISYA].orEmpty(), true, prefs.isyaMode != PrayerReminderMode.OFF, prefs.isyaMode)
             ),
-            isFromApi = false
+            isFromApi = false,
+            isAutoDetectedLocation = prefs.useAutoLocation
         )
     }
 
     private suspend fun refreshPrayerScheduleForPrefs(prefs: UserPreferences) {
-        val city = PrayerTimeCalculator.findCity(prefs.prayerCityName)
+        val city = PrayerTimeCalculator.resolveLocation(
+            prayerCityName = prefs.prayerCityName,
+            useAutoLocation = prefs.useAutoLocation,
+            detectedLabel = prefs.detectedLocationLabel,
+            detectedLat = prefs.detectedLatitude,
+            detectedLon = prefs.detectedLongitude,
+            detectedUtcOffset = prefs.detectedUtcOffset
+        )
         val now = Calendar.getInstance()
         val offlineMap = PrayerTimeCalculator.calculateDailyTimes(city, now)
         if (_rawPrayerTimes.value.isEmpty()) {
@@ -240,22 +249,31 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
         fromApi: Boolean,
         prefs: UserPreferences
     ): PrayerSchedule {
-        val city = PrayerTimeCalculator.findCity(prefs.prayerCityName)
+        val city = PrayerTimeCalculator.resolveLocation(
+            prayerCityName = prefs.prayerCityName,
+            useAutoLocation = prefs.useAutoLocation,
+            detectedLabel = prefs.detectedLocationLabel,
+            detectedLat = prefs.detectedLatitude,
+            detectedLon = prefs.detectedLongitude,
+            detectedUtcOffset = prefs.detectedUtcOffset
+        )
         val now = Calendar.getInstance()
+        val effectiveMap = map.ifEmpty { PrayerTimeCalculator.calculateDailyTimes(city, now) }
         val dateDisplay = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("id", "ID")).format(now.time)
         return PrayerSchedule(
             city = city,
             dateDisplay = dateDisplay,
             hijriDateDisplay = hijri,
             times = listOf(
-                PrayerTimeItem(PrayerName.SUBUH, map[PrayerName.SUBUH].orEmpty(), true, prefs.notifySubuh),
-                PrayerTimeItem(PrayerName.TERBIT, map[PrayerName.TERBIT].orEmpty(), false, false),
-                PrayerTimeItem(PrayerName.DZUHUR, map[PrayerName.DZUHUR].orEmpty(), true, prefs.notifyDzuhur),
-                PrayerTimeItem(PrayerName.ASHAR, map[PrayerName.ASHAR].orEmpty(), true, prefs.notifyAshar),
-                PrayerTimeItem(PrayerName.MAGHRIB, map[PrayerName.MAGHRIB].orEmpty(), true, prefs.notifyMaghrib),
-                PrayerTimeItem(PrayerName.ISYA, map[PrayerName.ISYA].orEmpty(), true, prefs.notifyIsya)
+                PrayerTimeItem(PrayerName.SUBUH, effectiveMap[PrayerName.SUBUH].orEmpty(), true, prefs.subuhMode != PrayerReminderMode.OFF, prefs.subuhMode),
+                PrayerTimeItem(PrayerName.TERBIT, effectiveMap[PrayerName.TERBIT].orEmpty(), false, false),
+                PrayerTimeItem(PrayerName.DZUHUR, effectiveMap[PrayerName.DZUHUR].orEmpty(), true, prefs.dzuhurMode != PrayerReminderMode.OFF, prefs.dzuhurMode),
+                PrayerTimeItem(PrayerName.ASHAR, effectiveMap[PrayerName.ASHAR].orEmpty(), true, prefs.asharMode != PrayerReminderMode.OFF, prefs.asharMode),
+                PrayerTimeItem(PrayerName.MAGHRIB, effectiveMap[PrayerName.MAGHRIB].orEmpty(), true, prefs.maghribMode != PrayerReminderMode.OFF, prefs.maghribMode),
+                PrayerTimeItem(PrayerName.ISYA, effectiveMap[PrayerName.ISYA].orEmpty(), true, prefs.isyaMode != PrayerReminderMode.OFF, prefs.isyaMode)
             ),
-            isFromApi = fromApi
+            isFromApi = fromApi,
+            isAutoDetectedLocation = prefs.useAutoLocation
         )
     }
 
@@ -278,7 +296,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
 
                 // Check if an enabled prayer hits exact HH:mm while app is open
                 val matchingNow = schedule.times.find {
-                    it.isReminderSupported && it.isReminderEnabled && it.time24 == nowHhMm
+                    it.isReminderSupported && it.reminderMode != PrayerReminderMode.OFF && it.time24 == nowHhMm
                 }
                 if (matchingNow != null && lastTriggeredMinuteKey != todayKey && now.get(Calendar.SECOND) <= 2) {
                     lastTriggeredMinuteKey = todayKey
@@ -289,7 +307,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
                         prayerName = matchingNow.prayer.displayName,
                         prayerTime = matchingNow.time24,
                         cityName = schedule.city.name,
-                        adzanEnabled = prefs.adzanSoundEnabled,
+                        adzanEnabled = matchingNow.reminderMode == PrayerReminderMode.ADZAN,
                         adzanUrl = voice.streamUrl
                     )
                     _snackbarMessage.value = "Waktu sholat ${matchingNow.prayer.displayName} telah tiba!"
@@ -358,15 +376,46 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun togglePrayerReminder(prayer: PrayerName, enabled: Boolean) {
+    fun detectLocationAutomatically() {
+        if (_isDetectingLocation.value) return
         viewModelScope.launch {
-            prefsRepository.updatePrayerReminder(prayer, enabled)
-            _snackbarMessage.value = if (enabled) {
-                "Pengingat adzan ${prayer.displayName} diaktifkan"
-            } else {
-                "Pengingat adzan ${prayer.displayName} dinonaktifkan"
+            _isDetectingLocation.value = true
+            val result = LocationDetector.detectCurrentLocation(getApplication())
+            result.fold(
+                onSuccess = { detected ->
+                    prefsRepository.updateAutoDetectedLocation(
+                        label = detected.label,
+                        nearestCityName = detected.nearestCityName,
+                        latitude = detected.latitude,
+                        longitude = detected.longitude,
+                        utcOffsetHours = detected.utcOffsetHours
+                    )
+                    _snackbarMessage.value = "Lokasi terdeteksi: ${detected.label}"
+                },
+                onFailure = { err ->
+                    _snackbarMessage.value = err.message ?: "Gagal mendeteksi lokasi otomatis"
+                }
+            )
+            _isDetectingLocation.value = false
+        }
+    }
+
+    fun updatePrayerReminderMode(prayer: PrayerName, mode: PrayerReminderMode) {
+        viewModelScope.launch {
+            prefsRepository.updatePrayerReminderMode(prayer, mode)
+            _snackbarMessage.value = when (mode) {
+                PrayerReminderMode.ADZAN -> "Adzan penuh ${prayer.displayName} diaktifkan"
+                PrayerReminderMode.NOTIFICATION -> "Pengingat ${prayer.displayName} diubah ke notifikasi saja"
+                PrayerReminderMode.OFF -> "Pengingat ${prayer.displayName} dinonaktifkan"
             }
         }
+    }
+
+    fun togglePrayerReminder(prayer: PrayerName, enabled: Boolean) {
+        updatePrayerReminderMode(
+            prayer = prayer,
+            mode = if (enabled) PrayerReminderMode.ADZAN else PrayerReminderMode.OFF
+        )
     }
 
     fun updateAdzanSoundEnabled(enabled: Boolean) {
@@ -381,6 +430,59 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun startOfflineDownload() {
+        if (_offlineDownloadState.value.isDownloading) return
+        offlineDownloadJob?.cancel()
+        offlineDownloadJob = viewModelScope.launch {
+            val qariId = preferences.value.selectedQariId
+            _offlineDownloadState.value = OfflineDownloadState(
+                isDownloading = true,
+                downloadedCount = cachedSurahNumbers.value.size,
+                totalCount = 114,
+                currentSurahName = "Mempersiapkan...",
+                errorMessage = null
+            )
+            val result = repository.downloadAllSurahsOffline(
+                selectedQariId = qariId,
+                isCancelled = { !_offlineDownloadState.value.isDownloading },
+                onProgress = { completed, total, surahName ->
+                    _offlineDownloadState.value = _offlineDownloadState.value.copy(
+                        downloadedCount = completed,
+                        totalCount = total,
+                        currentSurahName = surahName
+                    )
+                }
+            )
+            val wasCancelled = !_offlineDownloadState.value.isDownloading
+            result.fold(
+                onSuccess = { totalCached ->
+                    _offlineDownloadState.value = OfflineDownloadState(
+                        isDownloading = false,
+                        downloadedCount = totalCached,
+                        totalCount = 114,
+                        currentSurahName = ""
+                    )
+                    if (!wasCancelled) {
+                        _snackbarMessage.value = "Al-Qur'an offline siap ($totalCached/114 surah tersimpan)"
+                    }
+                },
+                onFailure = { err ->
+                    _offlineDownloadState.value = _offlineDownloadState.value.copy(
+                        isDownloading = false,
+                        errorMessage = err.message
+                    )
+                    _snackbarMessage.value = err.message ?: "Sebagian surah gagal diunduh"
+                }
+            )
+        }
+    }
+
+    fun cancelOfflineDownload() {
+        _offlineDownloadState.value = _offlineDownloadState.value.copy(isDownloading = false)
+        offlineDownloadJob?.cancel()
+        _snackbarMessage.value = "Unduhan offline dijeda. Surah yang sudah selesai tetap tersimpan."
+    }
+
     fun testAdzanReminder() {
         val next = nextPrayerInfo.value
         val prefs = preferences.value
@@ -392,7 +494,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
             context = getApplication(),
             prayerName = prayerName,
             prayerTime = prayerTime,
-            cityName = prefs.prayerCityName,
+            cityName = prayerSchedule.value.city.name,
             adzanEnabled = prefs.adzanSoundEnabled,
             adzanUrl = voice.streamUrl
         )

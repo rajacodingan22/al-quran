@@ -1,15 +1,20 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.AlarmManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,8 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.RadioButtonChecked
@@ -47,11 +54,13 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -87,9 +96,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.model.PrayerName
+import com.example.data.model.PrayerReminderMode
 import com.example.data.model.PrayerSchedule
+import com.example.data.model.PrayerTimeItem
 import com.example.data.model.UserPreferences
 import com.example.data.prayer.PrayerTimeCalculator
+import com.example.prayer.LocationDetector
 import com.example.ui.NextPrayerInfo
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.ForestGreen
@@ -118,11 +130,18 @@ fun JadwalSholatScreen(
     onSelectAdzanVoice: (String) -> Unit,
     onTestAdzan: () -> Unit,
     onStopAdzan: () -> Unit,
+    isDetectingLocation: Boolean = false,
+    onDetectLocation: () -> Unit = {},
+    onSelectPrayerMode: (PrayerName, PrayerReminderMode) -> Unit = { prayer, mode ->
+        onTogglePrayerReminder(prayer, mode != PrayerReminderMode.OFF)
+    },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showCityDialog by remember { mutableStateOf(false) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Jadwal, 1 = Arah Kiblat
+    var modePickerItem by remember { mutableStateOf<PrayerTimeItem?>(null) }
+    val hairlineBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
     var hasNotifPermission by remember {
         mutableStateOf(
@@ -143,6 +162,117 @@ fun JadwalSholatScreen(
         hasNotifPermission = granted
     }
 
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onDetectLocation()
+        }
+    }
+
+    val triggerAutoLocation: () -> Unit = {
+        if (LocationDetector.hasLocationPermission(context)) {
+            onDetectLocation()
+        } else {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+    }
+
+    val canScheduleExactAlarms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        am?.canScheduleExactAlarms() ?: true
+    } else {
+        true
+    }
+
+    modePickerItem?.let { targetItem ->
+        AlertDialog(
+            onDismissRequest = { modePickerItem = null },
+            title = {
+                Text(
+                    text = "Pengingat Sholat ${targetItem.prayer.displayName}",
+                    fontFamily = PlayfairFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrayerReminderMode.entries.forEach { mode ->
+                        val isSelected = targetItem.reminderMode == mode
+                        val modeIcon = when (mode) {
+                            PrayerReminderMode.ADZAN -> Icons.Rounded.VolumeUp
+                            PrayerReminderMode.NOTIFICATION -> Icons.Rounded.NotificationsActive
+                            PrayerReminderMode.OFF -> Icons.Rounded.NotificationsOff
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            },
+                            border = if (isSelected) {
+                                BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    if (mode != PrayerReminderMode.OFF &&
+                                        !hasNotifPermission &&
+                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                                    ) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    onSelectPrayerMode(targetItem.prayer, mode)
+                                    modePickerItem = null
+                                }
+                                .testTag("mode_option_${targetItem.prayer.name}_${mode.name}")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = modeIcon,
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mode.label,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = mode.description,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 15.sp
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { modePickerItem = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
     if (showCityDialog) {
         var cityQuery by remember { mutableStateOf("") }
         val filteredCities = remember(cityQuery) {
@@ -156,13 +286,63 @@ fun JadwalSholatScreen(
             onDismissRequest = { showCityDialog = false },
             title = {
                 Text(
-                    text = "Pilih Kota",
+                    text = "Pilih Lokasi Jadwal",
                     fontFamily = PlayfairFontFamily,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Column(modifier = Modifier.height(340.dp)) {
+                Column(modifier = Modifier.height(380.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !isDetectingLocation) {
+                                triggerAutoLocation()
+                                showCityDialog = false
+                            }
+                            .testTag("dialog_detect_gps_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            if (isDetectingLocation) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Deteksi Lokasi Otomatis (GPS)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Sesuaikan jadwal sholat & kiblat dengan posisi Anda",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     OutlinedTextField(
                         value = cityQuery,
                         onValueChange = { cityQuery = it },
@@ -174,13 +354,14 @@ fun JadwalSholatScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(filteredCities, key = { it.name }) { city ->
-                            val isSelected = city.name.equals(schedule.city.name, ignoreCase = true)
+                            val isSelected = !schedule.isAutoDetectedLocation &&
+                                city.name.equals(schedule.city.name, ignoreCase = true)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) MintSageContainer else Color.Transparent)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                     .clickable {
                                         onSelectCity(city.name)
                                         showCityDialog = false
@@ -190,7 +371,7 @@ fun JadwalSholatScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LocationOn,
                                     contentDescription = null,
-                                    tint = ForestGreen,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -266,14 +447,37 @@ fun JadwalSholatScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${schedule.city.name} • Kemenag RI",
+                                text = "${schedule.city.name} • ${if (schedule.isAutoDetectedLocation) "GPS Otomatis" else "Kemenag RI"}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        IconButton(
+                            onClick = triggerAutoLocation,
+                            enabled = !isDetectingLocation,
+                            modifier = Modifier.testTag("gps_detect_button")
+                        ) {
+                            if (isDetectingLocation) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = "Deteksi lokasi GPS otomatis",
+                                    tint = if (schedule.isAutoDetectedLocation) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MintSageContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { showCityDialog = true }
@@ -286,7 +490,7 @@ fun JadwalSholatScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LocationOn,
                                     contentDescription = "Pilih kota",
-                                    tint = ForestGreen,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -294,7 +498,7 @@ fun JadwalSholatScreen(
                                     text = schedule.city.name,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = ForestGreen
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -412,12 +616,65 @@ fun JadwalSholatScreen(
                     }
                 }
 
+                // Exact Alarm Banner on Android 12+ if restricted
+                if (!canScheduleExactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = hairlineBorder,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Alarm,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "Aktifkan Alarm Tepat Waktu",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Agar adzan tepat waktu meski aplikasi ditutup.",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val intent = Intent(
+                                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                        runCatching { context.startActivity(intent) }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Izinkan", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Notification Permission Banner if denied on Android 13+
                 if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     item {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MintSageContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -427,7 +684,7 @@ fun JadwalSholatScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.NotificationsActive,
                                     contentDescription = null,
-                                    tint = ForestGreen
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                                 Column(
                                     modifier = Modifier
@@ -438,19 +695,19 @@ fun JadwalSholatScreen(
                                         text = "Izinkan Notifikasi Pengingat",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = ForestGreen
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
                                         text = "Agar notifikasi dan suara adzan muncul tepat waktu.",
                                         fontSize = 11.sp,
-                                        color = ForestGreen.copy(alpha = 0.85f)
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                                 Button(
                                     onClick = {
                                         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Text("Izinkan", fontSize = 12.sp)
@@ -538,29 +795,55 @@ fun JadwalSholatScreen(
                 // Prayer Times List
                 items(schedule.times, key = { it.prayer.name }) { item ->
                     val isNext = nextPrayer?.prayer == item.prayer
+                    val mode = item.reminderMode
+                    val modeIcon = when (mode) {
+                        PrayerReminderMode.ADZAN -> Icons.Rounded.VolumeUp
+                        PrayerReminderMode.NOTIFICATION -> Icons.Rounded.NotificationsActive
+                        PrayerReminderMode.OFF -> Icons.Rounded.NotificationsOff
+                    }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isNext) SoftSageTint else MaterialTheme.colorScheme.surface,
-                        shadowElevation = if (isNext) 3.dp else 1.5.dp,
+                        color = if (isNext) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = if (isNext) {
+                            BorderStroke(1.1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                        } else {
+                            hairlineBorder
+                        },
+                        shadowElevation = if (isNext) 2.dp else 1.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .then(
+                                if (item.isReminderSupported) {
+                                    Modifier.clickable { modePickerItem = item }
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .testTag("prayer_row_${item.prayer.name}")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(if (isNext) ForestGreen else MintSageContainer),
+                                    .background(
+                                        if (isNext) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.primaryContainer
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (item.prayer == PrayerName.TERBIT) Icons.Rounded.WbSunny else Icons.Rounded.Schedule,
                                     contentDescription = null,
-                                    tint = if (isNext) Color.White else ForestGreen,
+                                    tint = if (isNext) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -568,7 +851,7 @@ fun JadwalSholatScreen(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 14.dp)
+                                    .padding(horizontal = 12.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -588,7 +871,8 @@ fun JadwalSholatScreen(
                                 Text(
                                     text = when {
                                         !item.isReminderSupported -> "Waktu matahari terbit"
-                                        item.isReminderEnabled -> "Pengingat & adzan aktif"
+                                        mode == PrayerReminderMode.ADZAN -> "Adzan penuh aktif"
+                                        mode == PrayerReminderMode.NOTIFICATION -> "Notifikasi & getar saja"
                                         else -> "Pengingat nonaktif"
                                     },
                                     fontSize = 11.sp,
@@ -600,25 +884,49 @@ fun JadwalSholatScreen(
                                 text = item.time24,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
-                                color = if (isNext) ForestGreen else MaterialTheme.colorScheme.onSurface,
+                                color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(end = 8.dp)
                             )
 
                             if (item.isReminderSupported) {
-                                IconButton(
-                                    onClick = {
-                                        if (!item.isReminderEnabled && !hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                        onTogglePrayerReminder(item.prayer, !item.isReminderEnabled)
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = when (mode) {
+                                        PrayerReminderMode.ADZAN -> MaterialTheme.colorScheme.primary
+                                        PrayerReminderMode.NOTIFICATION -> MaterialTheme.colorScheme.primaryContainer
+                                        PrayerReminderMode.OFF -> MaterialTheme.colorScheme.surfaceVariant
                                     },
-                                    modifier = Modifier.testTag("toggle_prayer_${item.prayer.name}")
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { modePickerItem = item }
+                                        .testTag("toggle_prayer_${item.prayer.name}")
                                 ) {
-                                    Icon(
-                                        imageVector = if (item.isReminderEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-                                        contentDescription = "Aktifkan pengingat ${item.prayer.displayName}",
-                                        tint = if (item.isReminderEnabled) ForestGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = "Ubah mode pengingat ${item.prayer.displayName}",
+                                            tint = when (mode) {
+                                                PrayerReminderMode.ADZAN -> MaterialTheme.colorScheme.onPrimary
+                                                PrayerReminderMode.NOTIFICATION -> MaterialTheme.colorScheme.primary
+                                                PrayerReminderMode.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = mode.shortLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = when (mode) {
+                                                PrayerReminderMode.ADZAN -> MaterialTheme.colorScheme.onPrimary
+                                                PrayerReminderMode.NOTIFICATION -> MaterialTheme.colorScheme.primary
+                                                PrayerReminderMode.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

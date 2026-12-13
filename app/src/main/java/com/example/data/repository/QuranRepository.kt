@@ -36,6 +36,8 @@ class QuranRepository(
         list.map { it.toDomain() }
     }
 
+    val cachedSurahNumbers: Flow<Set<Int>> = dao.observeCachedSurahNumbers().map { it.toSet() }
+
     val readingStats: Flow<List<ReadingStat>> = dao.observeReadingStats().map { entities ->
         buildLast7DaysStats(entities)
     }
@@ -157,6 +159,46 @@ class QuranRepository(
             Result.success(current.map { it.toDomain() })
         } else {
             Result.failure(IllegalStateException("Tidak dapat memuat ayat surah ini. Periksa koneksi internet Anda."))
+        }
+    }
+
+    suspend fun downloadAllSurahsOffline(
+        selectedQariId: String,
+        isCancelled: () -> Boolean,
+        onProgress: (completedCount: Int, totalCount: Int, currentSurahName: String) -> Unit
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        val allSurahs = dao.getSurahCount().let { count ->
+            if (count == 0) dao.insertSurahsIfAbsent(QuranCatalogData.all114Surahs)
+            QuranCatalogData.all114Surahs
+        }
+        val total = allSurahs.size
+        var completed = 0
+        var failedCount = 0
+
+        for (surahEntity in allSurahs) {
+            if (isCancelled()) break
+            onProgress(completed, total, surahEntity.latinName)
+
+            val existing = dao.getAyahsBySurah(surahEntity.number)
+            val alreadyComplete = existing.size >= surahEntity.totalAyahs &&
+                existing.any { it.tafsirText.isNotBlank() }
+
+            if (!alreadyComplete) {
+                val res = loadSurahAyahsAndTafsir(surahEntity.number, selectedQariId)
+                if (res.isFailure) {
+                    failedCount++
+                }
+                kotlinx.coroutines.delay(45L)
+            }
+            completed++
+            onProgress(completed, total, surahEntity.latinName)
+        }
+
+        val cachedNow = dao.getCachedSurahNumbers().size
+        if (failedCount > 0 && cachedNow < total && !isCancelled()) {
+            Result.failure(IllegalStateException("$cachedNow/$total surah tersimpan. Sebagian gagal diunduh, cek koneksi lalu ulangi."))
+        } else {
+            Result.success(cachedNow)
         }
     }
 
