@@ -63,7 +63,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
     private val aladhanApi = AladhanApiService.create()
     private val repository = QuranRepository(db.quranDao(), api)
     private val prefsRepository = UserPreferencesRepository(application)
-    private val audioManager = AudioPlayerManager()
+    private val audioManager = AudioPlayerManager(application.applicationContext)
 
     val surahs: StateFlow<List<Surah>> = repository.allSurahs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -80,8 +80,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
     val streakSummary: StateFlow<StreakSummary> = repository.streakSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StreakSummary())
 
-    private val _autoNextAyah = MutableStateFlow(true)
-    val autoNextAyah: StateFlow<Boolean> = _autoNextAyah.asStateFlow()
+    val autoNextAyah: StateFlow<Boolean> = audioManager.autoNextAyah
 
     private val _searchedAyahs = MutableStateFlow<List<Ayah>>(emptyList())
     val searchedAyahs: StateFlow<List<Ayah>> = _searchedAyahs.asStateFlow()
@@ -134,17 +133,6 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         AdzanNotificationHelper.ensureChannel(application)
-        audioManager.setOnAyahCompletedListener { surahNum, completedAyah ->
-            if (_autoNextAyah.value) {
-                val state = _readerState.value
-                if (state is ReaderUiState.Success && state.surah.number == surahNum) {
-                    val nextAyah = state.ayahs.find { it.ayahNumber == completedAyah + 1 }
-                    if (nextAyah != null) {
-                        playAyahAudio(state.surah, nextAyah)
-                    }
-                }
-            }
-        }
         viewModelScope.launch {
             repository.recordAppOpenToday()
             repository.ensureSeededAndSyncCatalog()
@@ -571,7 +559,7 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleAutoNextAyah() {
-        _autoNextAyah.value = !_autoNextAyah.value
+        audioManager.toggleAutoNextAyah()
     }
 
     fun searchAyahTranslations(query: String) {
@@ -632,6 +620,10 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
 
     fun togglePlayPause() = audioManager.togglePlayPause()
 
+    fun nextAudio() = audioManager.nextAyah()
+
+    fun prevAudio() = audioManager.previousAyah()
+
     fun seekAudio(positionMs: Long) = audioManager.seekTo(positionMs)
 
     fun stopAudio() = audioManager.stop()
@@ -676,6 +668,6 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         super.onCleared()
-        audioManager.stop()
+        // Keep background murottal service alive after Activity/ViewModel closes
     }
 }

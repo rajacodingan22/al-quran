@@ -1,12 +1,15 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -64,7 +68,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ui.AlQuranViewModel
 import com.example.ui.components.AlQuranBottomBar
-import com.example.ui.components.AudioMiniPlayerBar
+import com.example.ui.components.DynamicIslandPlayer
 import com.example.ui.components.MainTab
 import com.example.ui.screens.BookmarkTabScreen
 import com.example.ui.screens.DzikirPagiPetangScreen
@@ -103,9 +107,20 @@ object Routes {
         "reader/$surahNumber/$targetAyah/$showTafsir"
 }
 
+data class LaunchNavTarget(
+    val route: String? = null,
+    val surahNumber: Int = 1,
+    val ayahNumber: Int = 1,
+    val nonce: Int = 0
+)
+
 class MainActivity : ComponentActivity() {
+    private val launchTargetState = mutableStateOf(LaunchNavTarget())
+    private var intentNonce = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateLaunchTarget(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -113,6 +128,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: AlQuranViewModel = viewModel()
             val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+            val launchTarget by launchTargetState
 
             LaunchedEffect(prefs.darkMode) {
                 enableEdgeToEdge(
@@ -129,8 +145,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            val openJadwal = intent?.getStringExtra("open_route") == Routes.JADWAL_SHOLAT
-
             var showSplash by rememberSaveable { mutableStateOf(true) }
             LaunchedEffect(Unit) {
                 delay(1_500L)
@@ -141,23 +155,52 @@ class MainActivity : ComponentActivity() {
                 if (showSplash) {
                     SplashScreenContent()
                 } else {
-                    AlQuranAppRoot(viewModel = viewModel, openJadwalOnStart = openJadwal)
+                    AlQuranAppRoot(viewModel = viewModel, launchTarget = launchTarget)
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        updateLaunchTarget(intent)
+    }
+
+    private fun updateLaunchTarget(intent: Intent?) {
+        val route = intent?.getStringExtra("open_route") ?: return
+        intentNonce += 1
+        launchTargetState.value = LaunchNavTarget(
+            route = route,
+            surahNumber = intent.getIntExtra("open_surah_number", 1),
+            ayahNumber = intent.getIntExtra("open_ayah_number", 1),
+            nonce = intentNonce
+        )
+    }
 }
 
 @Composable
-fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = false) {
+fun AlQuranAppRoot(
+    viewModel: AlQuranViewModel,
+    launchTarget: LaunchNavTarget = LaunchNavTarget()
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    LaunchedEffect(openJadwalOnStart) {
-        if (openJadwalOnStart) {
-            navController.navigate(Routes.JADWAL_SHOLAT) {
-                launchSingleTop = true
+    LaunchedEffect(launchTarget.nonce) {
+        when (launchTarget.route) {
+            Routes.JADWAL_SHOLAT -> {
+                navController.navigate(Routes.JADWAL_SHOLAT) {
+                    launchSingleTop = true
+                }
+            }
+            "reader" -> {
+                navController.navigate(
+                    Routes.reader(launchTarget.surahNumber, launchTarget.ayahNumber)
+                ) {
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -259,19 +302,6 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                         }
                     }
                 }
-                AudioMiniPlayerBar(
-                    audioState = audioState,
-                    onTogglePlayPause = { viewModel.togglePlayPause() },
-                    onOpenPlayer = {
-                        val surahNum = audioState.currentSurahNumber
-                        if (surahNum != null) {
-                            navController.navigate(
-                                Routes.reader(surahNum, audioState.currentAyahNumber ?: 1)
-                            )
-                        }
-                    },
-                    onClose = { viewModel.stopAudio() }
-                )
                 if (activeTab != null) {
                     AlQuranBottomBar(
                         selectedTab = activeTab,
@@ -295,6 +325,25 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
             }
         }
     ) { innerPadding ->
+        var isIslandExpanded by remember { mutableStateOf(false) }
+        val isIslandVisible = audioState.currentSurahNumber != null
+
+        LaunchedEffect(isIslandVisible) {
+            if (!isIslandVisible) {
+                isIslandExpanded = false
+            }
+        }
+
+        BackHandler(enabled = isIslandExpanded) {
+            isIslandExpanded = false
+        }
+
+        val islandTopClearance by animateDpAsState(
+            targetValue = if (isIslandVisible) 42.dp else 0.dp,
+            animationSpec = tween(220),
+            label = "dynamic_island_clearance"
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -306,6 +355,9 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
             NavHost(
                 navController = navController,
                 startDestination = Routes.BERANDA,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = islandTopClearance),
                 enterTransition = {
                     val target = targetState.destination.route
                     val initial = initialState.destination.route
@@ -571,6 +623,24 @@ fun AlQuranAppRoot(viewModel: AlQuranViewModel, openJadwalOnStart: Boolean = fal
                     )
                 }
             }
+
+            // System-default Dynamic Island with live Ayah lyrics overlay
+            DynamicIslandPlayer(
+                audioState = audioState,
+                expanded = isIslandExpanded,
+                onExpandedChange = { isIslandExpanded = it },
+                onTogglePlayPause = { viewModel.togglePlayPause() },
+                onPrevAyah = { viewModel.prevAudio() },
+                onNextAyah = { viewModel.nextAudio() },
+                onSeekTo = { viewModel.seekAudio(it) },
+                onOpenSurah = { surahNum, ayahNum ->
+                    navController.navigate(Routes.reader(surahNum, ayahNum)) {
+                        launchSingleTop = true
+                    }
+                },
+                onStop = { viewModel.stopAudio() },
+                modifier = Modifier.zIndex(10f)
+            )
         }
     }
 }
