@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Al-Qur\'an</string>
+    <string name="tagline">Dekat dengan Allah,\nsetiap saat</string>
+    <string name="last_read">Terakhir dibaca</string>
+    <string name="menu_baca_quran">Baca Al-Qur\'an</string>
+    <string name="menu_tata_cara_sholat">Tata Cara Sholat</string>
+    <string name="menu_tafsir">Tafsir</string>
+    <string name="menu_doa_harian">Doa Harian</string>
+    <string name="surah_favorit">Surah Favorit</string>
+    <string name="lihat_semua">Lihat Semua</string>
+    <string name="nav_beranda">Beranda</string>
+    <string name="nav_bookmark">Bookmark</string>
+    <string name="nav_statistik">Statistik</string>
+    <string name="nav_profil">Profil</string>
+    <string name="cd_search">Cari surah atau ayat</string>
+    <string name="cd_play_last_read">Lanjutkan membaca</string>
+    <string name="cd_play_surah">Putar murattal surah</string>
+    <string name="cd_mosque_logo">Logo Masjid Al-Qur\'an</string>
+    <string name="cd_hero_mosque">Pemandangan masjid di pagi hari</string>
+    <string name="cd_quote_bg">Latar pemandangan kutipan ayat</string>
+</resources>

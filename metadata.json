@@ -1,0 +1,6 @@
+{
+  "name": "Al-Qur'an",
+  "description": "Aplikasi Al-Qur'an digital lengkap dengan terjemahan Indonesia, tafsir, audio murattal, doa harian, bookmark, dan statistik bacaan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
