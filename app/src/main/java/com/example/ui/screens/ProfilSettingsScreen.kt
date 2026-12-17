@@ -74,6 +74,8 @@ fun ProfilSettingsScreen(
     onUpdateShowTranslation: (Boolean) -> Unit,
     onUpdateSelectedQari: (String) -> Unit,
     onUpdateDarkMode: (Boolean) -> Unit,
+    onUpdateShowInAppDynamicIsland: (Boolean) -> Unit = {},
+    onUpdateDynamicIslandAtBottom: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
@@ -363,6 +365,76 @@ fun ProfilSettingsScreen(
                                     activeTrackColor = MaterialTheme.colorScheme.primary
                                 )
                             )
+                        }
+                    }
+                }
+
+                // Dynamic Island & System Capsule Settings
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 1.dp,
+                        border = hairlineBorder,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Dynamic Island & Pemutar",
+                                fontFamily = PlayfairFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Saat aplikasi ditutup, murottal otomatis terhubung ke kapsul media / layar kunci bawaan HP.",
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            SettingSwitchRow(
+                                title = "Kapsul Murottal Dalam Aplikasi",
+                                subtitle = "Nonaktifkan jika HP sudah menampilkan kapsul bawaan agar tidak dobel",
+                                checked = preferences.showInAppDynamicIsland,
+                                onCheckedChange = onUpdateShowInAppDynamicIsland
+                            )
+
+                            if (preferences.showInAppDynamicIsland) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Posisi Kapsul Dalam Aplikasi",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.5.sp
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    FilterChip(
+                                        selected = !preferences.dynamicIslandAtBottom,
+                                        onClick = { onUpdateDynamicIslandAtBottom(false) },
+                                        label = { Text("Atas (Aman Poni)", fontSize = 12.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        modifier = Modifier.testTag("island_pos_top")
+                                    )
+                                    FilterChip(
+                                        selected = preferences.dynamicIslandAtBottom,
+                                        onClick = { onUpdateDynamicIslandAtBottom(true) },
+                                        label = { Text("Bawah (Anti-Tabrak)", fontSize = 12.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        modifier = Modifier.testTag("island_pos_bottom")
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -12,18 +12,41 @@ import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class AdzanPlaybackService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var mediaPlayer: MediaPlayer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var prepareTimeoutJob: Job? = null
+    private var prepareWakeLock: PowerManager.WakeLock? = null
     private var triedFallback = false
+
+    private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> stopAdzanAndSelf()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                runCatching { mediaPlayer?.setVolume(0.35f, 0.35f) }
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                runCatching { mediaPlayer?.setVolume(1.0f, 1.0f) }
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,6 +60,7 @@ class AdzanPlaybackService : Service() {
         val prayerTime = intent?.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
         val cityName = intent?.getStringExtra(EXTRA_CITY_NAME) ?: "Jakarta"
         val streamUrl = intent?.getStringExtra(EXTRA_STREAM_URL).orEmpty()
+        val scheduledAtMs = intent?.getLongExtra(EXTRA_SCHEDULED_AT_MS, -1L) ?: -1L
 
         val notification = AdzanNotificationHelper.buildPrayerNotification(
             context = this,
@@ -57,6 +81,12 @@ class AdzanPlaybackService : Service() {
             startForeground(AdzanNotificationHelper.SERVICE_NOTIFICATION_ID, notification)
         }
 
+        // Guard against stale delayed alarms so late wakeups (e.g. TWS connect) never blast old Adzan
+        if (scheduledAtMs > 0L && !AdzanTriggerGuard.isWithinAudioWindow(scheduledAtMs)) {
+            stopAdzanAndSelf()
+            return START_NOT_STICKY
+        }
+
         _activePrayerName.value = prayerName
         triedFallback = false
         startAdzanAudio(streamUrl)
@@ -71,28 +101,44 @@ class AdzanPlaybackService : Service() {
             return
         }
 
-        val attrs = AudioAttributes.Builder()
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .build()
-
+        val attrs = buildAlarmAudioAttributes()
         requestPlaybackAudioFocus(attrs)
+        acquirePrepareWakeLock()
+
+        var prepared = false
+        prepareTimeoutJob?.cancel()
+        prepareTimeoutJob = serviceScope.launch {
+            delay(4500L)
+            if (!prepared && !triedFallback) {
+                triedFallback = true
+                playOfflineChime()
+            }
+        }
 
         try {
-            mediaPlayer = MediaPlayer().apply {
+            val mp = MediaPlayer().apply {
                 setAudioAttributes(attrs)
+                setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(streamUrl)
                 setOnPreparedListener { player ->
+                    if (player !== mediaPlayer) return@setOnPreparedListener
+                    prepared = true
+                    prepareTimeoutJob?.cancel()
+                    releasePrepareWakeLock()
                     runCatching {
                         player.setVolume(1.0f, 1.0f)
                         attachLoudnessBoost(player)
                         player.start()
                     }
                 }
-                setOnCompletionListener {
+                setOnCompletionListener { player ->
+                    if (player !== mediaPlayer) return@setOnCompletionListener
                     stopAdzanAndSelf()
                 }
-                setOnErrorListener { _, _, _ ->
+                setOnErrorListener { player, _, _ ->
+                    if (player !== mediaPlayer) return@setOnErrorListener true
+                    prepareTimeoutJob?.cancel()
+                    releasePrepareWakeLock()
                     if (!triedFallback) {
                         triedFallback = true
                         playOfflineChime()
@@ -103,36 +149,39 @@ class AdzanPlaybackService : Service() {
                 }
                 prepareAsync()
             }
+            mediaPlayer = mp
         } catch (_: Exception) {
+            prepareTimeoutJob?.cancel()
+            releasePrepareWakeLock()
             playOfflineChime()
         }
     }
 
     private fun playOfflineChime() {
         releasePlayer()
-        val attrs = AudioAttributes.Builder()
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .build()
-
+        val attrs = buildAlarmAudioAttributes()
         requestPlaybackAudioFocus(attrs)
 
         try {
             val uri = Uri.parse("android.resource://$packageName/${R.raw.adzan_reminder}")
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(attrs)
+                setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(applicationContext, uri)
                 setOnPreparedListener { player ->
+                    if (player !== mediaPlayer) return@setOnPreparedListener
                     runCatching {
                         player.setVolume(1.0f, 1.0f)
                         attachLoudnessBoost(player)
                         player.start()
                     }
                 }
-                setOnCompletionListener {
+                setOnCompletionListener { player ->
+                    if (player !== mediaPlayer) return@setOnCompletionListener
                     stopAdzanAndSelf()
                 }
-                setOnErrorListener { _, _, _ ->
+                setOnErrorListener { player, _, _ ->
+                    if (player !== mediaPlayer) return@setOnErrorListener true
                     stopAdzanAndSelf()
                     true
                 }
@@ -141,6 +190,14 @@ class AdzanPlaybackService : Service() {
         } catch (_: Exception) {
             stopAdzanAndSelf()
         }
+    }
+
+    private fun buildAlarmAudioAttributes(): AudioAttributes {
+        // USAGE_ALARM ensures Adzan stays audible on speaker even if Media volume is muted (0%)
+        return AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .build()
     }
 
     private fun attachLoudnessBoost(player: MediaPlayer) {
@@ -159,13 +216,14 @@ class AdzanPlaybackService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(focusChangeListener)
                     .setWillPauseWhenDucked(false)
                     .build()
                 audioFocusRequest = req
                 am.requestAudioFocus(req)
             } else {
                 @Suppress("DEPRECATION")
-                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                am.requestAudioFocus(focusChangeListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             }
         }
     }
@@ -178,9 +236,30 @@ class AdzanPlaybackService : Service() {
                 audioFocusRequest = null
             } else {
                 @Suppress("DEPRECATION")
-                am.abandonAudioFocus(null)
+                am.abandonAudioFocus(focusChangeListener)
             }
         }
+    }
+
+    private fun acquirePrepareWakeLock() {
+        releasePrepareWakeLock()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        prepareWakeLock = pm.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "AlQuran:AdzanPrepareWakeLock"
+        ).apply {
+            setReferenceCounted(false)
+            runCatching { acquire(15_000L) }
+        }
+    }
+
+    private fun releasePrepareWakeLock() {
+        runCatching {
+            if (prepareWakeLock?.isHeld == true) {
+                prepareWakeLock?.release()
+            }
+        }
+        prepareWakeLock = null
     }
 
     private fun stopAdzanAndSelf() {
@@ -191,6 +270,9 @@ class AdzanPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
+        prepareTimeoutJob?.cancel()
+        prepareTimeoutJob = null
+        releasePrepareWakeLock()
         runCatching {
             loudnessEnhancer?.enabled = false
             loudnessEnhancer?.release()
@@ -211,6 +293,7 @@ class AdzanPlaybackService : Service() {
 
     override fun onDestroy() {
         releasePlayer()
+        serviceScope.cancel()
         _activePrayerName.value = null
         super.onDestroy()
     }
@@ -222,6 +305,7 @@ class AdzanPlaybackService : Service() {
         const val EXTRA_PRAYER_TIME = "extra_prayer_time"
         const val EXTRA_CITY_NAME = "extra_city_name"
         const val EXTRA_STREAM_URL = "extra_stream_url"
+        const val EXTRA_SCHEDULED_AT_MS = "extra_scheduled_at_ms"
 
         private val _activePrayerName = MutableStateFlow<String?>(null)
         val activePrayerName: StateFlow<String?> = _activePrayerName.asStateFlow()
@@ -231,7 +315,8 @@ class AdzanPlaybackService : Service() {
             prayerName: String,
             prayerTime: String,
             cityName: String,
-            streamUrl: String
+            streamUrl: String,
+            scheduledAtMs: Long = -1L
         ) {
             val intent = Intent(context, AdzanPlaybackService::class.java).apply {
                 action = ACTION_PLAY
@@ -239,6 +324,7 @@ class AdzanPlaybackService : Service() {
                 putExtra(EXTRA_PRAYER_TIME, prayerTime)
                 putExtra(EXTRA_CITY_NAME, cityName)
                 putExtra(EXTRA_STREAM_URL, streamUrl)
+                putExtra(EXTRA_SCHEDULED_AT_MS, scheduledAtMs)
             }
             ContextCompat.startForegroundService(context, intent)
         }

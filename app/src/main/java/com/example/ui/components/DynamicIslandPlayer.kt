@@ -25,19 +25,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -84,9 +90,12 @@ fun DynamicIslandPlayer(
     onSeekTo: (Long) -> Unit,
     onOpenSurah: (Int, Int) -> Unit,
     onStop: () -> Unit,
+    visible: Boolean = true,
+    atBottom: Boolean = false,
+    hasBottomBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val isVisible = audioState.currentSurahNumber != null
+    val isVisible = visible && audioState.currentSurahNumber != null
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val glassBrush = if (isDarkTheme) {
@@ -155,20 +164,30 @@ fun DynamicIslandPlayer(
         AnimatedVisibility(
             visible = isVisible,
             enter = slideInVertically(
-                initialOffsetY = { -it },
+                initialOffsetY = { if (atBottom) it else -it },
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
                     stiffness = Spring.StiffnessMediumLow
                 )
             ) + fadeIn(tween(180)),
             exit = slideOutVertically(
-                targetOffsetY = { -it },
+                targetOffsetY = { if (atBottom) it else -it },
                 animationSpec = tween(160)
             ) + fadeOut(tween(140)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 4.dp, start = 16.dp, end = 16.dp)
+            modifier = if (atBottom) {
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(if (!hasBottomBar) Modifier.navigationBarsPadding() else Modifier)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(bottom = 10.dp, start = 16.dp, end = 16.dp)
+            } else {
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                    .padding(top = 4.dp, start = 16.dp, end = 16.dp)
+            }
         ) {
             val activeAyah = audioState.activeAyahNumber ?: audioState.currentAyahNumber ?: 1
 
@@ -217,6 +236,7 @@ fun DynamicIslandPlayer(
                             innerGlassColor = innerGlassColor,
                             innerGlassBorder = innerGlassBorder,
                             isDarkTheme = isDarkTheme,
+                            atBottom = atBottom,
                             onCollapse = { onExpandedChange(false) },
                             onTogglePlayPause = onTogglePlayPause,
                             onPrevAyah = onPrevAyah,
@@ -326,6 +346,7 @@ private fun ExpandedGlassCard(
     innerGlassColor: Color,
     innerGlassBorder: Color,
     isDarkTheme: Boolean,
+    atBottom: Boolean,
     onCollapse: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevAyah: () -> Unit,
@@ -373,11 +394,10 @@ private fun ExpandedGlassCard(
             )
 
             IconButton(
-                onClick = onCollapse,
-                modifier = Modifier.size(36.dp)
+                onClick = onCollapse
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    imageVector = if (atBottom) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                     contentDescription = "Perkecil Dynamic Island",
                     tint = secondaryTextColor,
                     modifier = Modifier.size(19.dp)
@@ -386,9 +406,7 @@ private fun ExpandedGlassCard(
 
             IconButton(
                 onClick = onStop,
-                modifier = Modifier
-                    .size(36.dp)
-                    .testTag("dynamic_island_close")
+                modifier = Modifier.testTag("dynamic_island_close")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ fun StatistikTabScreen(
     val totalWeekAyahs = stats.sumOf { it.ayahsRead }
     val target = preferences.dailyAyahTarget.coerceAtLeast(1)
     val progress = (todayAyahs.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+    val hairlineBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
     Box(
         modifier = modifier
@@ -224,6 +226,7 @@ fun StatistikTabScreen(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(18.dp)) {
@@ -243,8 +246,8 @@ fun StatistikTabScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             LinearProgressIndicator(
                                 progress = { progress },
-                                color = ForestGreen,
-                                trackColor = SoftSageTint,
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(8.dp)
@@ -257,7 +260,7 @@ fun StatistikTabScreen(
                             ) {
                                 Button(
                                     onClick = { onLogQuickReading(5) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.testTag("log_5_ayahs_button")
                                 ) {
@@ -269,7 +272,7 @@ fun StatistikTabScreen(
                                     onClick = { onLogQuickReading(10) },
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("+10 Ayat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ForestGreen)
+                                    Text("+10 Ayat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -283,21 +286,24 @@ fun StatistikTabScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         StatMiniCard(
-                            icon = { Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = ForestGreen) },
+                            icon = { Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             value = totalWeekAyahs.toString(),
                             label = "Ayat 7 Hari",
+                            border = hairlineBorder,
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
-                            icon = { Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = ForestGreen) },
+                            icon = { Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             value = "${streak.totalActiveDays} Hari",
                             label = "Total Aktif",
+                            border = hairlineBorder,
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
-                            icon = { Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = ForestGreen) },
+                            icon = { Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             value = bookmarkCount.toString(),
                             label = "Bookmark",
+                            border = hairlineBorder,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -309,6 +315,7 @@ fun StatistikTabScreen(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(18.dp)) {
@@ -386,12 +393,14 @@ private fun StatMiniCard(
     icon: @Composable () -> Unit,
     value: String,
     label: String,
+    border: BorderStroke,
     modifier: Modifier = Modifier
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
+        border = border,
         modifier = modifier
     ) {
         Column(
@@ -402,7 +411,7 @@ private fun StatMiniCard(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MintSageContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 icon()

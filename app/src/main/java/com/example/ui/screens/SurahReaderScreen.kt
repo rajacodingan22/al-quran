@@ -1,9 +1,13 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +37,11 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
@@ -120,6 +125,12 @@ fun SurahReaderScreen(
     val listState = rememberLazyListState()
     val expandedTafsirMap = remember(surahNumber) { mutableStateMapOf<Int, Boolean>() }
     var showDisplaySheet by remember { mutableStateOf(false) }
+    var focusMode by remember { mutableStateOf(false) }
+    var wasAudioActiveInThisSurah by remember(surahNumber) { mutableStateOf(false) }
+
+    BackHandler(enabled = focusMode) {
+        focusMode = false
+    }
 
     LaunchedEffect(readerState, targetAyah) {
         if (readerState is ReaderUiState.Success && targetAyah > 1) {
@@ -130,13 +141,37 @@ fun SurahReaderScreen(
         }
     }
 
-    LaunchedEffect(audioState.currentSurahNumber, audioState.currentAyahNumber) {
-        val activeAyah = audioState.currentAyahNumber
+    // Auto-follow into adjacent surah when audio advances across surah boundary
+    LaunchedEffect(
+        surahNumber,
+        audioState.currentSurahNumber,
+        audioState.isPlaying,
+        audioState.isBuffering
+    ) {
+        val currentPlayingSurah = audioState.currentSurahNumber
+        val isPlaybackActive = audioState.isPlaying || audioState.isBuffering
+        if (currentPlayingSurah == surahNumber && isPlaybackActive) {
+            wasAudioActiveInThisSurah = true
+        } else if (
+            wasAudioActiveInThisSurah &&
+            currentPlayingSurah != null &&
+            currentPlayingSurah != surahNumber &&
+            isPlaybackActive &&
+            (currentPlayingSurah == surahNumber + 1 ||
+                currentPlayingSurah == surahNumber - 1 ||
+                (surahNumber == 114 && currentPlayingSurah == 1))
+        ) {
+            onNavigateSurah(currentPlayingSurah)
+        }
+    }
+
+    val activeScrollAyah = audioState.activeAyahNumber ?: audioState.currentAyahNumber
+    LaunchedEffect(readerState, audioState.currentSurahNumber, activeScrollAyah) {
         if (readerState is ReaderUiState.Success &&
             audioState.currentSurahNumber == surahNumber &&
-            activeAyah != null
+            activeScrollAyah != null
         ) {
-            val idx = readerState.ayahs.indexOfFirst { it.ayahNumber == activeAyah }
+            val idx = readerState.ayahs.indexOfFirst { it.ayahNumber == activeScrollAyah }
             if (idx >= 0) {
                 listState.animateScrollToItem(idx + 1)
             }
@@ -203,6 +238,14 @@ fun SurahReaderScreen(
                     checked = autoNextAyah,
                     onCheckedChange = { onToggleAutoNextAyah() }
                 )
+                ReaderSheetSwitch(
+                    title = "Mode Fokus Baca (Bebas Gangguan)",
+                    checked = focusMode,
+                    onCheckedChange = {
+                        focusMode = it
+                        if (it) showDisplaySheet = false
+                    }
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -225,81 +268,93 @@ fun SurahReaderScreen(
             val loadedSurah = (readerState as? ReaderUiState.Success)?.surah
                 ?: (readerState as? ReaderUiState.Error)?.surah
 
-            // Clean Top App Bar with subtle hairline divider
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 0.dp
-            ) {
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                    ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("reader_back_button")
+            // Clean Top App Bar with subtle hairline divider (hidden in Focus Mode)
+            AnimatedVisibility(visible = !focusMode) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 0.dp
+                ) {
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = loadedSurah?.latinName ?: "Surah $surahNumber",
-                                fontFamily = PlayfairFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 19.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (loadedSurah != null) {
-                                Text(
-                                    text = "${loadedSurah.meaning} • ${loadedSurah.totalAyahs} Ayat",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showDisplaySheet = true },
-                            modifier = Modifier.testTag("reader_display_settings")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Atur ukuran teks & tampilan",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        if (loadedSurah != null) {
-                            val isPlayingSurah = audioState.currentSurahNumber == loadedSurah.number &&
-                                audioState.currentAyahNumber == null &&
-                                audioState.isPlaying
                             IconButton(
-                                onClick = { onToggleFavorite(loadedSurah.number) }
+                                onClick = onBack,
+                                modifier = Modifier.testTag("reader_back_button")
                             ) {
                                 Icon(
-                                    imageVector = if (loadedSurah.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = "Favoritkan Surah",
-                                    tint = if (loadedSurah.isFavorite) Color(0xFFD14B4B) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = { onPlaySurah(loadedSurah) },
-                                modifier = Modifier.testTag("reader_play_full_surah")
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlayingSurah) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Putar Murattal Surah",
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Kembali",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = loadedSurah?.latinName ?: "Surah $surahNumber",
+                                    fontFamily = PlayfairFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 19.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (loadedSurah != null) {
+                                    Text(
+                                        text = "${loadedSurah.meaning} • ${loadedSurah.totalAyahs} Ayat",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { focusMode = true },
+                                modifier = Modifier.testTag("reader_focus_mode_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fullscreen,
+                                    contentDescription = "Mode Fokus Baca",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(
+                                onClick = { showDisplaySheet = true },
+                                modifier = Modifier.testTag("reader_display_settings")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = "Atur ukuran teks & tampilan",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (loadedSurah != null) {
+                                val isPlayingSurah = audioState.currentSurahNumber == loadedSurah.number &&
+                                    audioState.currentAyahNumber == null &&
+                                    audioState.isPlaying
+                                IconButton(
+                                    onClick = { onToggleFavorite(loadedSurah.number) }
+                                ) {
+                                    Icon(
+                                        imageVector = if (loadedSurah.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = "Favoritkan Surah",
+                                        tint = if (loadedSurah.isFavorite) Color(0xFFD14B4B) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onPlaySurah(loadedSurah) },
+                                    modifier = Modifier.testTag("reader_play_full_surah")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPlayingSurah) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = "Putar Murattal Surah",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                         }
+                        HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     }
-                    HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 }
             }
 
@@ -358,9 +413,16 @@ fun SurahReaderScreen(
                     val surah = readerState.surah
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (focusMode) 12.dp else 16.dp,
+                            bottom = if (focusMode) 92.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (focusMode) 14.dp else 12.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (focusMode) Modifier.statusBarsPadding() else Modifier)
                     ) {
                         // Surah Header Banner with Bismillah
                         item {
@@ -448,11 +510,14 @@ fun SurahReaderScreen(
                             val isBookmarked = bookmarks.any {
                                 it.surahNumber == surah.number && it.ayahNumber == ayah.ayahNumber
                             }
+                            val activePlayingAyah = audioState.activeAyahNumber ?: audioState.currentAyahNumber
                             val isThisAyahPlaying = audioState.currentSurahNumber == surah.number &&
-                                audioState.currentAyahNumber == ayah.ayahNumber &&
+                                activePlayingAyah == ayah.ayahNumber &&
                                 audioState.isPlaying
-                            val isHighlighted = ayah.ayahNumber == targetAyah ||
-                                (audioState.currentSurahNumber == surah.number && audioState.currentAyahNumber == ayah.ayahNumber)
+                            val isAudioActiveHere = audioState.currentSurahNumber == surah.number &&
+                                activePlayingAyah == ayah.ayahNumber
+                            val isHighlighted = isAudioActiveHere ||
+                                (targetAyah > 1 && ayah.ayahNumber == targetAyah && audioState.currentSurahNumber != surah.number)
                             val isTafsirExpanded = expandedTafsirMap[ayah.ayahNumber] ?: initialShowTafsir
 
                             Surface(
@@ -477,96 +542,127 @@ fun SurahReaderScreen(
                                         .fillMaxWidth()
                                         .padding(16.dp)
                                 ) {
-                                    // Top action bar per Ayah
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                            .padding(horizontal = 10.dp, vertical = 2.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary),
-                                            contentAlignment = Alignment.Center
+                                    if (focusMode) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text(
-                                                text = ayah.ayahNumber.toString(),
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        if (isThisAyahPlaying) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "Sedang diputar",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.weight(1f))
-
-                                        IconButton(
-                                            onClick = { onPlayAyah(surah, ayah) },
-                                            modifier = Modifier.testTag("play_ayah_${ayah.ayahNumber}")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isThisAyahPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                contentDescription = "Putar ayat ${ayah.ayahNumber}",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onToggleBookmark(surah, ayah) },
-                                            modifier = Modifier.testTag("bookmark_ayah_${ayah.ayahNumber}")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                                contentDescription = "Simpan Bookmark",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onMarkLastRead(surah, ayah.ayahNumber) },
-                                            modifier = Modifier.testTag("mark_last_read_${ayah.ayahNumber}")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.CheckCircle,
-                                                contentDescription = "Tandai terakhir dibaca",
-                                                tint = if (preferences.lastReadSurahNumber == surah.number &&
-                                                    preferences.lastReadAyah == ayah.ayahNumber
-                                                ) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                }
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                val shareText = "${ayah.arabicText}\n\n\"${ayah.translationId}\"\n(QS. ${surah.latinName} : ${ayah.ayahNumber})"
-                                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                                    type = "text/plain"
-                                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                                }
-                                                context.startActivity(Intent.createChooser(intent, "Bagikan Ayat"))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = ayah.ayahNumber.toString(),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
+                                            if (isThisAyahPlaying) {
+                                                Text(
+                                                    text = "Sedang diputar",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        // Top action bar per Ayah
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                                .padding(horizontal = 10.dp, vertical = 2.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Share,
-                                                contentDescription = "Bagikan ayat",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = ayah.ayahNumber.toString(),
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            if (isThisAyahPlaying) {
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "Sedang diputar",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.weight(1f))
+
+                                            IconButton(
+                                                onClick = { onPlayAyah(surah, ayah) },
+                                                modifier = Modifier.testTag("play_ayah_${ayah.ayahNumber}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isThisAyahPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = "Putar ayat ${ayah.ayahNumber}",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onToggleBookmark(surah, ayah) },
+                                                modifier = Modifier.testTag("bookmark_ayah_${ayah.ayahNumber}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                                    contentDescription = "Simpan Bookmark",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onMarkLastRead(surah, ayah.ayahNumber) },
+                                                modifier = Modifier.testTag("mark_last_read_${ayah.ayahNumber}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    contentDescription = "Tandai terakhir dibaca",
+                                                    tint = if (preferences.lastReadSurahNumber == surah.number &&
+                                                        preferences.lastReadAyah == ayah.ayahNumber
+                                                    ) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val shareText = "${ayah.arabicText}\n\n\"${ayah.translationId}\"\n(QS. ${surah.latinName} : ${ayah.ayahNumber})"
+                                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                                    }
+                                                    context.startActivity(Intent.createChooser(intent, "Bagikan Ayat"))
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Share,
+                                                    contentDescription = "Bagikan ayat",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Spacer(modifier = Modifier.height(if (focusMode) 12.dp else 16.dp))
 
                                     // Arabic text
                                     Text(
@@ -600,7 +696,7 @@ fun SurahReaderScreen(
                                         )
                                     }
 
-                                    if (ayah.tafsirText.isNotBlank()) {
+                                    if (!focusMode && ayah.tafsirText.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(6.dp))
                                         TextButton(
                                             onClick = {
@@ -769,6 +865,47 @@ fun SurahReaderScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                         }
                     }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = focusMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                shadowElevation = 6.dp,
+                border = hairlineBorder,
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { focusMode = false }
+                    .testTag("exit_focus_mode_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FullscreenExit,
+                        contentDescription = "Keluar dari Mode Fokus",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Keluar Fokus",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }

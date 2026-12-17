@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -70,6 +72,8 @@ class MurottalPlaybackService : Service() {
     private var ayahTimeline: List<AyahTimeSlice> = emptyList()
     private var lastNotifiedAyah: Int? = -1
     private var lastNotifiedPlaying: Boolean? = null
+    private var lastNotifiedLyric: String? = null
+    private var artworkBitmap: Bitmap? = null
 
     private data class AyahTimeSlice(
         val ayah: Ayah,
@@ -115,6 +119,9 @@ class MurottalPlaybackService : Service() {
         super.onCreate()
         val db = AppDatabase.getInstance(applicationContext)
         repository = QuranRepository(db.quranDao(), EquranApiService.create())
+        artworkBitmap = runCatching {
+            BitmapFactory.decodeResource(resources, R.drawable.img_mosque_logo)
+        }.getOrNull()
         ensureChannel()
         initMediaSession()
         registerNoisyReceiver()
@@ -339,20 +346,47 @@ class MurottalPlaybackService : Service() {
                             positionMs = it.durationMs
                         )
                     }
-                    if (ayahNumber != null && _autoNextAyah.value) {
-                        val maxAyah = currentState.totalAyahsInSurah.takeIf { it > 0 } ?: loadedAyahs.size
-                        if (ayahNumber < maxAyah) {
-                            val nextAyahNum = ayahNumber + 1
-                            val nextUrl = loadedAyahs.find { it.ayahNumber == nextAyahNum }?.audioUrl.orEmpty()
-                            hasRetriedFallback = false
-                            handlePlayAyah(
-                                surahNumber = surahNumber,
-                                surahName = resolvedSurahName,
-                                ayahNumber = nextAyahNum,
-                                audioUrl = nextUrl,
-                                qariId = qariId
-                            )
-                            return@setOnCompletionListener
+                    if (_autoNextAyah.value) {
+                        if (ayahNumber != null) {
+                            val maxAyah = currentState.totalAyahsInSurah.takeIf { it > 0 } ?: loadedAyahs.size
+                            if (ayahNumber < maxAyah) {
+                                val nextAyahNum = ayahNumber + 1
+                                val nextUrl = loadedAyahs.find { it.ayahNumber == nextAyahNum }?.audioUrl.orEmpty()
+                                hasRetriedFallback = false
+                                handlePlayAyah(
+                                    surahNumber = surahNumber,
+                                    surahName = resolvedSurahName,
+                                    ayahNumber = nextAyahNum,
+                                    audioUrl = nextUrl,
+                                    qariId = qariId
+                                )
+                                return@setOnCompletionListener
+                            } else if (surahNumber < 114) {
+                                val nextSurah = QuranCatalogData.all114Surahs.find { it.number == surahNumber + 1 }
+                                if (nextSurah != null) {
+                                    hasRetriedFallback = false
+                                    handlePlayAyah(
+                                        surahNumber = nextSurah.number,
+                                        surahName = nextSurah.latinName,
+                                        ayahNumber = 1,
+                                        audioUrl = QuranCatalogData.buildAyahAudioUrl(nextSurah.number, 1, qariId),
+                                        qariId = qariId
+                                    )
+                                    return@setOnCompletionListener
+                                }
+                            }
+                        } else if (surahNumber < 114) {
+                            val nextSurah = QuranCatalogData.all114Surahs.find { it.number == surahNumber + 1 }
+                            if (nextSurah != null) {
+                                hasRetriedFallback = false
+                                handlePlaySurah(
+                                    surahNumber = nextSurah.number,
+                                    surahName = nextSurah.latinName,
+                                    audioUrl = QuranCatalogData.buildAudioFullUrl(nextSurah.number, qariId),
+                                    qariId = qariId
+                                )
+                                return@setOnCompletionListener
+                            }
                         }
                     }
                     refreshNotificationIfNeeded(force = true)
@@ -610,6 +644,16 @@ class MurottalPlaybackService : Service() {
                 val url = loadedAyahs.find { it.ayahNumber == target }?.audioUrl.orEmpty()
                 hasRetriedFallback = false
                 handlePlayAyah(surahNum, surahName, target, url, currentQariId)
+            } else if (surahNum < 114) {
+                val nextSurah = QuranCatalogData.all114Surahs.find { it.number == surahNum + 1 } ?: return
+                hasRetriedFallback = false
+                handlePlayAyah(
+                    surahNumber = nextSurah.number,
+                    surahName = nextSurah.latinName,
+                    ayahNumber = 1,
+                    audioUrl = QuranCatalogData.buildAyahAudioUrl(nextSurah.number, 1, currentQariId),
+                    qariId = currentQariId
+                )
             }
         } else {
             // In full-surah mode, jump smoothly to the next ayah's estimated position
@@ -620,6 +664,7 @@ class MurottalPlaybackService : Service() {
                 seekTo(targetPos)
             } else if (surahNum < 114) {
                 val nextSurah = QuranCatalogData.all114Surahs.find { it.number == surahNum + 1 } ?: return
+                hasRetriedFallback = false
                 handlePlaySurah(
                     surahNumber = nextSurah.number,
                     surahName = nextSurah.latinName,
@@ -637,13 +682,26 @@ class MurottalPlaybackService : Service() {
         val ayahNum = current.currentAyahNumber
 
         if (ayahNum != null) {
-            if (current.positionMs > 3000L || ayahNum <= 1) {
+            if (current.positionMs > 3000L) {
                 seekTo(0L)
-            } else {
+            } else if (ayahNum > 1) {
                 val target = ayahNum - 1
                 val url = loadedAyahs.find { it.ayahNumber == target }?.audioUrl.orEmpty()
                 hasRetriedFallback = false
                 handlePlayAyah(surahNum, surahName, target, url, currentQariId)
+            } else if (surahNum > 1) {
+                val prevSurah = QuranCatalogData.all114Surahs.find { it.number == surahNum - 1 } ?: return
+                val lastAyah = prevSurah.totalAyahs.coerceAtLeast(1)
+                hasRetriedFallback = false
+                handlePlayAyah(
+                    surahNumber = prevSurah.number,
+                    surahName = prevSurah.latinName,
+                    ayahNumber = lastAyah,
+                    audioUrl = QuranCatalogData.buildAyahAudioUrl(prevSurah.number, lastAyah, currentQariId),
+                    qariId = currentQariId
+                )
+            } else {
+                seekTo(0L)
             }
         } else {
             val active = current.activeAyahNumber ?: 1
@@ -654,6 +712,16 @@ class MurottalPlaybackService : Service() {
                     seekTo(targetPos)
                     return
                 }
+            } else if (surahNum > 1 && current.positionMs <= 3000L) {
+                val prevSurah = QuranCatalogData.all114Surahs.find { it.number == surahNum - 1 } ?: return
+                hasRetriedFallback = false
+                handlePlaySurah(
+                    surahNumber = prevSurah.number,
+                    surahName = prevSurah.latinName,
+                    audioUrl = QuranCatalogData.buildAudioFullUrl(prevSurah.number, currentQariId),
+                    qariId = currentQariId
+                )
+                return
             }
             seekTo(0L)
         }
@@ -688,6 +756,7 @@ class MurottalPlaybackService : Service() {
         _state.value = AudioPlaybackState()
         lastNotifiedAyah = -1
         lastNotifiedPlaying = null
+        lastNotifiedLyric = null
         mediaSession?.isActive = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -793,13 +862,19 @@ class MurottalPlaybackService : Service() {
         }
         val subtitle = s.lyricArabic.ifBlank { s.qariName }
 
-        val metadata = MediaMetadata.Builder()
+        val metadataBuilder = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, s.qariName)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, s.qariName)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, s.durationMs.coerceAtLeast(0L))
-            .build()
-        session.setMetadata(metadata)
+        artworkBitmap?.let { bmp ->
+            metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bmp)
+            metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, bmp)
+        }
+        session.setMetadata(metadataBuilder.build())
 
         val pbState = when {
             s.isBuffering -> PlaybackState.STATE_BUFFERING
@@ -853,17 +928,23 @@ class MurottalPlaybackService : Service() {
         val s = _state.value
         lastNotifiedAyah = s.activeAyahNumber ?: s.currentAyahNumber
         lastNotifiedPlaying = s.isPlaying
+        lastNotifiedLyric = s.lyricArabic
     }
 
     private fun refreshNotificationIfNeeded(force: Boolean) {
         val s = _state.value
         if (s.currentSurahNumber == null) return
         val ayah = s.activeAyahNumber ?: s.currentAyahNumber
-        if (!force && ayah == lastNotifiedAyah && s.isPlaying == lastNotifiedPlaying) {
+        if (!force &&
+            ayah == lastNotifiedAyah &&
+            s.isPlaying == lastNotifiedPlaying &&
+            s.lyricArabic == lastNotifiedLyric
+        ) {
             return
         }
         lastNotifiedAyah = ayah
         lastNotifiedPlaying = s.isPlaying
+        lastNotifiedLyric = s.lyricArabic
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         runCatching { nm.notify(NOTIFICATION_ID, buildMediaNotification()) }
     }
@@ -936,9 +1017,13 @@ class MurottalPlaybackService : Service() {
 
             return Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.img_mosque_logo)
+                .setLargeIcon(artworkBitmap)
                 .setContentTitle(title)
                 .setContentText(lyricText)
                 .setSubText(s.qariName)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
+                .setShowWhen(false)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(openPending)
                 .setOngoing(s.isPlaying || s.isBuffering)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -952,9 +1037,13 @@ class MurottalPlaybackService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.img_mosque_logo)
+            .setLargeIcon(artworkBitmap)
             .setContentTitle(title)
             .setContentText(lyricText)
             .setSubText(s.qariName)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openPending)
             .setOngoing(s.isPlaying || s.isBuffering)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

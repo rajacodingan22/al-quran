@@ -52,6 +52,8 @@ class UserPreferencesRepository(private val context: Context) {
         val DETECTED_LATITUDE = doublePreferencesKey("detected_latitude")
         val DETECTED_LONGITUDE = doublePreferencesKey("detected_longitude")
         val DETECTED_UTC_OFFSET = intPreferencesKey("detected_utc_offset")
+        val SHOW_IN_APP_DYNAMIC_ISLAND = booleanPreferencesKey("show_in_app_dynamic_island")
+        val DYNAMIC_ISLAND_AT_BOTTOM = booleanPreferencesKey("dynamic_island_at_bottom")
     }
 
     val userPreferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -97,7 +99,9 @@ class UserPreferencesRepository(private val context: Context) {
             detectedLocationLabel = prefs[Keys.DETECTED_LOCATION_LABEL] ?: "",
             detectedLatitude = prefs[Keys.DETECTED_LATITUDE] ?: 0.0,
             detectedLongitude = prefs[Keys.DETECTED_LONGITUDE] ?: 0.0,
-            detectedUtcOffset = prefs[Keys.DETECTED_UTC_OFFSET] ?: 7
+            detectedUtcOffset = prefs[Keys.DETECTED_UTC_OFFSET] ?: 7,
+            showInAppDynamicIsland = prefs[Keys.SHOW_IN_APP_DYNAMIC_ISLAND] ?: true,
+            dynamicIslandAtBottom = prefs[Keys.DYNAMIC_ISLAND_AT_BOTTOM] ?: false
         )
     }
 
@@ -204,6 +208,9 @@ class UserPreferencesRepository(private val context: Context) {
                 }
                 PrayerName.TERBIT -> Unit
             }
+            if (mode == PrayerReminderMode.ADZAN) {
+                prefs[Keys.ADZAN_SOUND_ENABLED] = true
+            }
         }
     }
 
@@ -236,5 +243,13 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateSelectedAdzan(adzanId: String) {
         context.dataStore.edit { it[Keys.SELECTED_ADZAN_ID] = adzanId }
+    }
+
+    suspend fun updateShowInAppDynamicIsland(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_IN_APP_DYNAMIC_ISLAND] = show }
+    }
+
+    suspend fun updateDynamicIslandAtBottom(atBottom: Boolean) {
+        context.dataStore.edit { it[Keys.DYNAMIC_ISLAND_AT_BOTTOM] = atBottom }
     }
 }

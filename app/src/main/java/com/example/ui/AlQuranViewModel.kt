@@ -28,6 +28,7 @@ import com.example.data.seed.QuranCatalogData
 import com.example.prayer.AdzanAlarmScheduler
 import com.example.prayer.AdzanNotificationHelper
 import com.example.prayer.AdzanPlaybackService
+import com.example.prayer.AdzanTriggerGuard
 import com.example.prayer.LocationDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -129,7 +130,6 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
     val doas: List<DoaItem> = DoaData.allDoas
-    private var lastTriggeredMinuteKey: String? = null
 
     init {
         AdzanNotificationHelper.ensureChannel(application)
@@ -275,30 +275,32 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
                     now.get(Calendar.HOUR_OF_DAY),
                     now.get(Calendar.MINUTE)
                 )
-                val todayKey = "%04d-%02d-%02d-%s".format(
-                    now.get(Calendar.YEAR),
-                    now.get(Calendar.MONTH) + 1,
-                    now.get(Calendar.DAY_OF_MONTH),
-                    nowHhMm
-                )
 
-                // Check if an enabled prayer hits exact HH:mm while app is open
                 val matchingNow = schedule.times.find {
                     it.isReminderSupported && it.reminderMode != PrayerReminderMode.OFF && it.time24 == nowHhMm
                 }
-                if (matchingNow != null && lastTriggeredMinuteKey != todayKey && now.get(Calendar.SECOND) <= 2) {
-                    lastTriggeredMinuteKey = todayKey
-                    val voice = PrayerTimeCalculator.adzanVoices.find { it.id == prefs.selectedAdzanId }
-                        ?: PrayerTimeCalculator.adzanVoices.first()
-                    AdzanAlarmScheduler.triggerImmediateReminder(
-                        context = getApplication(),
-                        prayerName = matchingNow.prayer.displayName,
-                        prayerTime = matchingNow.time24,
-                        cityName = schedule.city.name,
-                        adzanEnabled = matchingNow.reminderMode == PrayerReminderMode.ADZAN,
-                        adzanUrl = voice.streamUrl
+                if (matchingNow != null && now.get(Calendar.SECOND) <= 12) {
+                    val minuteKey = "%04d-%02d-%02d-%s-%s".format(
+                        now.get(Calendar.YEAR),
+                        now.get(Calendar.MONTH) + 1,
+                        now.get(Calendar.DAY_OF_MONTH),
+                        matchingNow.prayer.name,
+                        matchingNow.time24
                     )
-                    _snackbarMessage.value = "Waktu sholat ${matchingNow.prayer.displayName} telah tiba!"
+                    if (AdzanTriggerGuard.tryClaimTrigger(getApplication(), minuteKey)) {
+                        val voice = PrayerTimeCalculator.adzanVoices.find { it.id == prefs.selectedAdzanId }
+                            ?: PrayerTimeCalculator.adzanVoices.first()
+                        AdzanAlarmScheduler.triggerImmediateReminder(
+                            context = getApplication(),
+                            prayerName = matchingNow.prayer.displayName,
+                            prayerTime = matchingNow.time24,
+                            cityName = schedule.city.name,
+                            adzanEnabled = matchingNow.reminderMode == PrayerReminderMode.ADZAN,
+                            adzanUrl = voice.streamUrl,
+                            scheduledAtMs = System.currentTimeMillis()
+                        )
+                        _snackbarMessage.value = "Waktu sholat ${matchingNow.prayer.displayName} telah tiba!"
+                    }
                 }
 
                 _nextPrayerInfo.value = computeNextPrayer(schedule, now)
@@ -469,6 +471,12 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
         _offlineDownloadState.value = _offlineDownloadState.value.copy(isDownloading = false)
         offlineDownloadJob?.cancel()
         _snackbarMessage.value = "Unduhan offline dijeda. Surah yang sudah selesai tetap tersimpan."
+    }
+
+    fun reschedulePrayerAlarms() {
+        val schedule = prayerSchedule.value
+        val prefs = preferences.value
+        AdzanAlarmScheduler.scheduleDailyPrayers(getApplication(), schedule, prefs)
     }
 
     fun testAdzanReminder() {
@@ -664,6 +672,14 @@ class AlQuranViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateDarkMode(enabled: Boolean) {
         viewModelScope.launch { prefsRepository.updateDarkMode(enabled) }
+    }
+
+    fun updateShowInAppDynamicIsland(show: Boolean) {
+        viewModelScope.launch { prefsRepository.updateShowInAppDynamicIsland(show) }
+    }
+
+    fun updateDynamicIslandAtBottom(atBottom: Boolean) {
+        viewModelScope.launch { prefsRepository.updateDynamicIslandAtBottom(atBottom) }
     }
 
     override fun onCleared() {

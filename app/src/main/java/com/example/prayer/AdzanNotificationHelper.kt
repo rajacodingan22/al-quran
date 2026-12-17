@@ -83,6 +83,8 @@ object AdzanNotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(!isPlayingAdzan)
             .setOngoing(isPlayingAdzan)
+            .setSilent(isPlayingAdzan)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openPending)
 
         if (isPlayingAdzan) {

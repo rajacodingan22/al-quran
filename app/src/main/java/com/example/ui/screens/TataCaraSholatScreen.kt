@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -234,11 +235,12 @@ fun TataCaraSholatScreen(
                                 Image(
                                     painter = painterResource(id = step.imageRes),
                                     contentDescription = step.title,
-                                    contentScale = ContentScale.Crop,
+                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(190.dp)
+                                        .aspectRatio(4f / 3f)
                                         .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFFF7F2E7))
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -367,11 +369,12 @@ fun TataCaraSholatScreen(
                                 Image(
                                     painter = painterResource(id = step.imageRes),
                                     contentDescription = step.title,
-                                    contentScale = ContentScale.Crop,
+                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(220.dp)
+                                        .aspectRatio(4f / 3f)
                                         .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFFF7F2E7))
                                 )
 
                                 Spacer(modifier = Modifier.height(14.dp))

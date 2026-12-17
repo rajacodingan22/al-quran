@@ -97,7 +97,9 @@ data class UserPreferences(
     val detectedLocationLabel: String = "",
     val detectedLatitude: Double = 0.0,
     val detectedLongitude: Double = 0.0,
-    val detectedUtcOffset: Int = 7
+    val detectedUtcOffset: Int = 7,
+    val showInAppDynamicIsland: Boolean = true,
+    val dynamicIslandAtBottom: Boolean = false
 ) {
     fun modeFor(prayer: PrayerName): PrayerReminderMode = when (prayer) {
         PrayerName.SUBUH -> subuhMode

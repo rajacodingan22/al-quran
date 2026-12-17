@@ -72,6 +72,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
+import java.util.Calendar
 
 @Composable
 fun HomeScreen(
@@ -105,6 +106,22 @@ fun HomeScreen(
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val hairlineBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
     val isDark = preferences.darkMode
+    val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val greetingPrefix = remember(currentHour) {
+        when (currentHour) {
+            in 4..10 -> "Selamat Pagi"
+            in 11..14 -> "Selamat Siang"
+            in 15..17 -> "Selamat Sore"
+            else -> "Selamat Malam"
+        }
+    }
+    val dzikirSubtitle = remember(currentHour) {
+        when (currentHour) {
+            in 4..11 -> "Waktunya Dzikir Pagi"
+            in 15..20 -> "Waktunya Dzikir Petang"
+            else -> "Pagi, Petang & Tasbih"
+        }
+    }
 
     Box(
         modifier = modifier
@@ -172,12 +189,21 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
+                                    text = "$greetingPrefix, ${preferences.userName}",
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (isDark) MintSageContainer else ForestGreen
+                                )
+                                Text(
                                     text = stringResource(R.string.tagline),
                                     fontFamily = PlusJakartaFontFamily,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 13.5.sp,
-                                    lineHeight = 19.sp,
-                                    color = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF2D3A31)
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = if (isDark) Color.White.copy(alpha = 0.82f) else Color(0xFF2D3A31)
                                 )
                             }
 
@@ -417,7 +443,7 @@ fun HomeScreen(
                         }
                         HomeMenuCard(
                             label = stringResource(R.string.menu_dzikir_pagi_petang),
-                            subtitle = "Pagi, Petang & Tasbih",
+                            subtitle = dzikirSubtitle,
                             testTag = "menu_dzikir_pagi_petang",
                             border = hairlineBorder,
                             onClick = onDzikirPagiPetangClick,
@@ -547,7 +573,7 @@ private fun FivePrayerTimesCard(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
-        border = border,
+        border = if (activeAdzanPrayer != null) BorderStroke(1.3.dp, primaryColor) else border,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
@@ -587,6 +613,7 @@ private fun FivePrayerTimesCard(
 
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(if (activeAdzanPrayer != null) ForestGreen else primaryContainer)
@@ -905,6 +932,7 @@ private fun FavoriteSurahRowCard(
 
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(42.dp)
                     .clip(CircleShape)
                     .background(primaryColor)

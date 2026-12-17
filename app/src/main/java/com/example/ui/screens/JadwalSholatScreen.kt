@@ -95,6 +95,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.model.PrayerName
 import com.example.data.model.PrayerReminderMode
 import com.example.data.model.PrayerSchedule
@@ -135,9 +138,11 @@ fun JadwalSholatScreen(
     onSelectPrayerMode: (PrayerName, PrayerReminderMode) -> Unit = { prayer, mode ->
         onTogglePrayerReminder(prayer, mode != PrayerReminderMode.OFF)
     },
+    onRefreshAlarms: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showCityDialog by remember { mutableStateOf(false) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Jadwal, 1 = Arah Kiblat
     var modePickerItem by remember { mutableStateOf<PrayerTimeItem?>(null) }
@@ -178,11 +183,38 @@ fun JadwalSholatScreen(
         }
     }
 
-    val canScheduleExactAlarms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        am?.canScheduleExactAlarms() ?: true
-    } else {
-        true
+    var canScheduleExactAlarms by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                am?.canScheduleExactAlarms() ?: true
+            } else {
+                true
+            }
+        )
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    hasNotifPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                    val exactNow = am?.canScheduleExactAlarms() ?: true
+                    if (exactNow && !canScheduleExactAlarms) {
+                        onRefreshAlarms()
+                    }
+                    canScheduleExactAlarms = exactNow
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     modePickerItem?.let { targetItem ->
@@ -939,6 +971,7 @@ fun JadwalSholatScreen(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp,
+                        border = hairlineBorder,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -954,8 +987,8 @@ fun JadwalSholatScreen(
                                         fontSize = 17.sp
                                     )
                                     Text(
-                                        text = "Putar lantunan adzan saat masuk waktu sholat",
-                                        fontSize = 12.sp,
+                                        text = "Diputar lewat jalur Alarm tepat waktu (tetap terdengar walau media senyap)",
+                                        fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

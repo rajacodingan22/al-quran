@@ -65,8 +65,8 @@ object TataCaraSholatData {
         PrayerGuideStep(
             stepNumber = 1,
             title = "Berdiri Tegak & Niat",
-            postureDescription = "Berdiri tegak menghadap kiblat dalam keadaan suci dari hadas, pandangan diarahkan ke tempat sujud, dan hadirkan niat sholat di dalam hati.",
-            imageRes = R.drawable.img_sholat_berdiri,
+            postureDescription = "Berdiri tegak menghadap kiblat dalam keadaan suci dari hadas, kedua tangan lurus di samping badan, pandangan diarahkan ke tempat sujud, dan hadirkan niat sholat di dalam hati.",
+            imageRes = R.drawable.img_sholat_tegak,
             arabicText = "أُصَلِّي فَرْضَ الظُّهْرِ أَرْبَعَ رَكَعَاتٍ مُسْتَقْبِلَ الْقِبْلَةِ أَدَاءً لِلَّهِ تَعَالَى",
             latinText = "Ushallī fardhazh-zhuhri arba'a raka'ātin mustaqbilal-qiblati adā'an lillāhi ta'ālā.",
             translationId = "Aku berniat sholat fardhu Dzuhur empat rakaat menghadap kiblat karena Allah Ta'ala.",
@@ -75,7 +75,7 @@ object TataCaraSholatData {
         PrayerGuideStep(
             stepNumber = 2,
             title = "Takbiratul Ihram",
-            postureDescription = "Mengangkat kedua belah tangan sejajar bahu atau daun telinga dengan telapak tangan menghadap kiblat sambil mengucapkan takbir.",
+            postureDescription = "Mengangkat kedua belah tangan sejajar bahu atau daun telinga sambil mengucapkan takbiratul ihram.",
             imageRes = R.drawable.img_sholat_berdiri,
             arabicText = "اَللَّهُ أَكْبَرُ",
             latinText = "Allāhu Akbar.",
@@ -85,8 +85,8 @@ object TataCaraSholatData {
         PrayerGuideStep(
             stepNumber = 3,
             title = "Membaca Doa Iftitah",
-            postureDescription = "Dalam posisi berdiri dan bersedekap di rakaat pertama, bacalah doa iftitah secara lirih sebelum Al-Fatihah.",
-            imageRes = R.drawable.img_sholat_berdiri,
+            postureDescription = "Dalam posisi berdiri dan bersedekap (tangan kanan di atas tangan kiri di dada) pada rakaat pertama, bacalah doa iftitah secara lirih sebelum Al-Fatihah.",
+            imageRes = R.drawable.img_sholat_sedekap,
             arabicText = "اَللَّهُ أَكْبَرُ كَبِيرًا وَالْحَمْدُ لِلَّهِ كَثِيرًا وَسُبْحَانَ اللَّهِ بُكْرَةً وَأَصِيلًا، إِنِّي وَجَّهْتُ وَجْهِيَ لِلَّذِي فَطَرَ السَّمَاوَاتِ وَالْأَرْضَ حَنِيفًا مُسْلِمًا وَمَا أَنَا مِنَ الْمُشْرِكِينَ",
             latinText = "Allāhu akbaru kabīran wal-hamdu lillāhi katsīran wa subhānallāhi bukratan wa ashīlā. Innī wajjahtu wajhiya lilladzī fatharas-samāwāti wal-ardha hanīfan musliman wa mā ana minal-musyrikīn.",
             translationId = "Allah Maha Besar dengan sebesar-besarnya, segala puji bagi Allah dengan pujian yang banyak, dan Maha Suci Allah pada waktu pagi dan petang. Sungguh aku menghadapkan wajahku kepada Dzat yang menciptakan langit dan bumi dengan lurus lagi berserah diri."
@@ -94,8 +94,8 @@ object TataCaraSholatData {
         PrayerGuideStep(
             stepNumber = 4,
             title = "Membaca Surah Al-Fatihah",
-            postureDescription = "Membaca Surah Al-Fatihah sebagai rukun wajib di setiap rakaat, lalu dilanjutkan membaca surah atau ayat Al-Qur'an pada rakaat pertama dan kedua.",
-            imageRes = R.drawable.img_sholat_berdiri,
+            postureDescription = "Tetap dalam posisi berdiri bersedekap membaca Surah Al-Fatihah sebagai rukun wajib di setiap rakaat, lalu dilanjutkan membaca surah atau ayat Al-Qur'an pada rakaat pertama dan kedua.",
+            imageRes = R.drawable.img_sholat_sedekap,
             arabicText = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ۝ الرَّحْمَٰنِ الرَّحِيمِ ۝ مَالِكِ يَوْمِ الدِّينِ ۝ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ ۝ اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ ۝ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
             latinText = "Bismillāhir-rahmānir-rahīm. Al-hamdu lillāhi rabbil-'ālamīn. Ar-rahmānir-rahīm. Māliki yaumid-dīn. Iyyāka na'budu wa iyyāka nasta'īn. Ihdinash-shirāthal-mustaqīm. Shirāthalladzīna an'amta 'alaihim ghairil-maghdhūbi 'alaihim wa ladh-dhāllīn.",
             translationId = "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang. Segala puji bagi Allah, Tuhan seluruh alam..."
@@ -112,8 +112,8 @@ object TataCaraSholatData {
         PrayerGuideStep(
             stepNumber = 6,
             title = "I'tidal (Bangkit dari Rukuk)",
-            postureDescription = "Bangkit berdiri tegak kembali sambil mengangkat kedua tangan setinggi bahu/telinga, lalu diam sejenak dengan thuma'ninah.",
-            imageRes = R.drawable.img_sholat_berdiri,
+            postureDescription = "Bangkit dari rukuk dengan mengangkat kedua tangan lalu kembali berdiri tegak dengan kedua lengan lurus di samping badan sambil diam sejenak dengan thuma'ninah.",
+            imageRes = R.drawable.img_sholat_tegak,
             arabicText = "سَمِعَ اللَّهُ لِمَنْ حَمِدَهُ، رَبَّنَا لَكَ الْحَمْدُ مِلْءَ السَّمَاوَاتِ وَمِلْءَ الْأَرْضِ وَمِلْءَ مَا شِئْتَ مِنْ شَيْءٍ بَعْدُ",
             latinText = "Sami'allāhu liman hamidah. Rabbanā lakal-hamdu mil'as-samāwāti wa mil'al-ardhi wa mil'a mā syi'ta min syai'in ba'du.",
             translationId = "Allah mendengar orang yang memuji-Nya. Ya Tuhan kami, bagi-Mu segala puji sepenuh langit, sepenuh bumi, dan sepenuh apa yang Engkau kehendaki setelahnya."
@@ -130,8 +130,8 @@ object TataCaraSholatData {
         PrayerGuideStep(
             stepNumber = 8,
             title = "Duduk di Antara Dua Sujud",
-            postureDescription = "Bangkit dari sujud pertama lalu duduk tenang (duduk iftirasy) di atas telapak kaki kiri sementara telapak kaki kanan ditegakkan, dan kedua tangan diletakkan di atas paha.",
-            imageRes = R.drawable.img_sholat_duduk,
+            postureDescription = "Bangkit dari sujud pertama lalu duduk tenang (duduk iftirasy) di atas telapak kaki kiri sementara telapak kaki kanan ditegakkan, dan kedua telapak tangan diletakkan rata di atas paha/lutut.",
+            imageRes = R.drawable.img_sholat_iftirasy,
             arabicText = "رَبِّ اغْفِرْ لِي وَارْحَمْنِي وَاجْبُرْنِي وَارْفَعْنِي وَارْزُقْنِي وَاهْدِنِي وَعَافِنِي وَاعْفُ عَنِّي",
             latinText = "Rabbighfirlī warhamnī wajburnī warfa'nī warzuqnī wahdinī wa 'āfinī wa'fu 'annī.",
             translationId = "Ya Tuhanku, ampunilah aku, rahmatilah aku, cukupkanlah kekuranganku, angkatlah derajatku, berilah aku rezeki, berilah aku petunjuk, sehatkanlah aku, dan maafkanlah aku."
@@ -149,7 +149,7 @@ object TataCaraSholatData {
             stepNumber = 10,
             title = "Salam (Penutup Sholat)",
             postureDescription = "Menolehkan wajah ke kanan terlebih dahulu hingga pipi tampak dari belakang, kemudian menoleh ke kiri sambil mengucapkan salam.",
-            imageRes = R.drawable.img_sholat_duduk,
+            imageRes = R.drawable.img_sholat_salam,
             arabicText = "اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ",
             latinText = "Assalāmu 'alaikum wa rahmatullāh.",
             translationId = "Semoga keselamatan dan rahmat Allah tercurah atas kalian."

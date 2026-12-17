@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -261,6 +262,7 @@ fun AlQuranAppRoot(
                         shadowElevation = 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (activeTab == null) Modifier.navigationBarsPadding() else Modifier)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .clickable { navController.navigate(Routes.JADWAL_SHOLAT) }
                     ) {
@@ -326,7 +328,9 @@ fun AlQuranAppRoot(
         }
     ) { innerPadding ->
         var isIslandExpanded by remember { mutableStateOf(false) }
-        val isIslandVisible = audioState.currentSurahNumber != null
+        val showInAppIsland = preferences.showInAppDynamicIsland
+        val islandAtBottom = preferences.dynamicIslandAtBottom
+        val isIslandVisible = showInAppIsland && audioState.currentSurahNumber != null
 
         LaunchedEffect(isIslandVisible) {
             if (!isIslandVisible) {
@@ -339,9 +343,14 @@ fun AlQuranAppRoot(
         }
 
         val islandTopClearance by animateDpAsState(
-            targetValue = if (isIslandVisible) 42.dp else 0.dp,
+            targetValue = if (isIslandVisible && !islandAtBottom) 42.dp else 0.dp,
             animationSpec = tween(220),
-            label = "dynamic_island_clearance"
+            label = "dynamic_island_top_clearance"
+        )
+        val islandBottomClearance by animateDpAsState(
+            targetValue = if (isIslandVisible && islandAtBottom) 58.dp else 0.dp,
+            animationSpec = tween(220),
+            label = "dynamic_island_bottom_clearance"
         )
 
         Box(
@@ -357,7 +366,7 @@ fun AlQuranAppRoot(
                 startDestination = Routes.BERANDA,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = islandTopClearance),
+                    .padding(top = islandTopClearance, bottom = islandBottomClearance),
                 enterTransition = {
                     val target = targetState.destination.route
                     val initial = initialState.destination.route
@@ -480,7 +489,9 @@ fun AlQuranAppRoot(
                         onUpdateShowLatin = { viewModel.updateShowLatin(it) },
                         onUpdateShowTranslation = { viewModel.updateShowTranslation(it) },
                         onUpdateSelectedQari = { viewModel.updateSelectedQari(it) },
-                        onUpdateDarkMode = { viewModel.updateDarkMode(it) }
+                        onUpdateDarkMode = { viewModel.updateDarkMode(it) },
+                        onUpdateShowInAppDynamicIsland = { viewModel.updateShowInAppDynamicIsland(it) },
+                        onUpdateDynamicIslandAtBottom = { viewModel.updateDynamicIslandAtBottom(it) }
                     )
                 }
 
@@ -536,7 +547,8 @@ fun AlQuranAppRoot(
                         onDetectLocation = { viewModel.detectLocationAutomatically() },
                         onSelectPrayerMode = { prayer, mode ->
                             viewModel.updatePrayerReminderMode(prayer, mode)
-                        }
+                        },
+                        onRefreshAlarms = { viewModel.reschedulePrayerAlarms() }
                     )
                 }
 
@@ -624,7 +636,7 @@ fun AlQuranAppRoot(
                 }
             }
 
-            // System-default Dynamic Island with live Ayah lyrics overlay
+            // Cutout-safe, anti-collision Dynamic Island with Arabic-only live lyrics
             DynamicIslandPlayer(
                 audioState = audioState,
                 expanded = isIslandExpanded,
@@ -639,6 +651,9 @@ fun AlQuranAppRoot(
                     }
                 },
                 onStop = { viewModel.stopAudio() },
+                visible = showInAppIsland,
+                atBottom = islandAtBottom,
+                hasBottomBar = activeTab != null,
                 modifier = Modifier.zIndex(10f)
             )
         }

@@ -5,7 +5,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.example.MainActivity
 import com.example.data.model.PrayerName
+import com.example.data.model.PrayerReminderMode
 import com.example.data.model.PrayerSchedule
 import com.example.data.model.UserPreferences
 import com.example.data.prayer.PrayerTimeCalculator
@@ -24,23 +26,32 @@ object AdzanAlarmScheduler {
         schedule.times.forEach { item ->
             if (!item.isReminderSupported) return@forEach
 
-            val adzanForThisPrayer = item.reminderMode == com.example.data.model.PrayerReminderMode.ADZAN
+            val adzanForThisPrayer = item.reminderMode == PrayerReminderMode.ADZAN
+            if (item.reminderMode == PrayerReminderMode.OFF || !item.isReminderEnabled) {
+                val cancelPending = buildPendingIntent(
+                    context = context,
+                    prayer = item.prayer,
+                    prayerTime = item.time24,
+                    cityName = schedule.city.name,
+                    adzanEnabled = adzanForThisPrayer,
+                    adzanUrl = adzanVoice.streamUrl,
+                    triggerAtMs = 0L
+                )
+                alarmManager.cancel(cancelPending)
+                return@forEach
+            }
+
+            val triggerAtMs = computeNextTriggerMillis(item.time24) ?: return@forEach
             val pendingIntent = buildPendingIntent(
                 context = context,
                 prayer = item.prayer,
                 prayerTime = item.time24,
                 cityName = schedule.city.name,
                 adzanEnabled = adzanForThisPrayer,
-                adzanUrl = adzanVoice.streamUrl
+                adzanUrl = adzanVoice.streamUrl,
+                triggerAtMs = triggerAtMs
             )
-
-            if (item.reminderMode == com.example.data.model.PrayerReminderMode.OFF || !item.isReminderEnabled) {
-                alarmManager.cancel(pendingIntent)
-                return@forEach
-            }
-
-            val triggerAtMs = computeNextTriggerMillis(item.time24) ?: return@forEach
-            scheduleAlarm(alarmManager, triggerAtMs, pendingIntent)
+            scheduleAlarm(context, alarmManager, triggerAtMs, pendingIntent)
         }
     }
 
@@ -53,17 +64,19 @@ object AdzanAlarmScheduler {
         adzanUrl: String
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val cal = parseTimeToCalendar(prayerTime) ?: return
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        val triggerAtMs = cal.timeInMillis
         val pendingIntent = buildPendingIntent(
             context = context,
             prayer = prayer,
             prayerTime = prayerTime,
             cityName = cityName,
             adzanEnabled = adzanEnabled,
-            adzanUrl = adzanUrl
+            adzanUrl = adzanUrl,
+            triggerAtMs = triggerAtMs
         )
-        val cal = parseTimeToCalendar(prayerTime) ?: return
-        cal.add(Calendar.DAY_OF_YEAR, 1)
-        scheduleAlarm(alarmManager, cal.timeInMillis, pendingIntent)
+        scheduleAlarm(context, alarmManager, triggerAtMs, pendingIntent)
     }
 
     fun triggerImmediateReminder(
@@ -72,7 +85,8 @@ object AdzanAlarmScheduler {
         prayerTime: String,
         cityName: String,
         adzanEnabled: Boolean,
-        adzanUrl: String
+        adzanUrl: String,
+        scheduledAtMs: Long = -1L
     ) {
         if (adzanEnabled) {
             AdzanPlaybackService.startAdzan(
@@ -80,7 +94,8 @@ object AdzanAlarmScheduler {
                 prayerName = prayerName,
                 prayerTime = prayerTime,
                 cityName = cityName,
-                streamUrl = adzanUrl
+                streamUrl = adzanUrl,
+                scheduledAtMs = scheduledAtMs
             )
         } else {
             AdzanNotificationHelper.showReminderNotification(
@@ -94,6 +109,7 @@ object AdzanAlarmScheduler {
     }
 
     private fun scheduleAlarm(
+        context: Context,
         alarmManager: AlarmManager,
         triggerAtMs: Long,
         pendingIntent: PendingIntent
@@ -105,9 +121,19 @@ object AdzanAlarmScheduler {
         }
         try {
             if (canExact) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMs,
+                val showIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("open_route", "jadwal_sholat")
+                }
+                val showPending = PendingIntent.getActivity(
+                    context,
+                    7001,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                // setAlarmClock bypasses Doze throttling so adzan fires reliably on time
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMs, showPending),
                     pendingIntent
                 )
             } else {
@@ -132,15 +158,18 @@ object AdzanAlarmScheduler {
         prayerTime: String,
         cityName: String,
         adzanEnabled: Boolean,
-        adzanUrl: String
+        adzanUrl: String,
+        triggerAtMs: Long
     ): PendingIntent {
         val intent = Intent(context, AdzanAlarmReceiver::class.java).apply {
+            action = "com.example.action.PRAYER_ALARM_${prayer.name}"
             putExtra(AdzanAlarmReceiver.EXTRA_PRAYER_ENUM, prayer.name)
             putExtra(AdzanAlarmReceiver.EXTRA_PRAYER_NAME, prayer.displayName)
             putExtra(AdzanAlarmReceiver.EXTRA_PRAYER_TIME, prayerTime)
             putExtra(AdzanAlarmReceiver.EXTRA_CITY_NAME, cityName)
             putExtra(AdzanAlarmReceiver.EXTRA_ADZAN_ENABLED, adzanEnabled)
             putExtra(AdzanAlarmReceiver.EXTRA_ADZAN_URL, adzanUrl)
+            putExtra(AdzanAlarmReceiver.EXTRA_TRIGGER_AT_MS, triggerAtMs)
         }
         return PendingIntent.getBroadcast(
             context,
